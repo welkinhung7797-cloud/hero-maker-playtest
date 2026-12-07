@@ -1,0 +1,337 @@
+/* 英雄製造所：漫畫視覺層（2026-12-01 業主：「卡牌設計跟整體 UIUX 都朝美漫＋日本漫畫融合」「紅色是英雄色」「復古一點的美式動作風格」）
+   最後載入，蓋掉舊的青綠色實驗室外觀。規則：
+   1. 限量印刷原色：英雄紅是主色、黃是動作色、鈷藍是輔色、新聞紙米色是底、黑是墨線。不用柔和漸層，次要色調一律用網點。
+   2. 所有面板都是「漫畫格」：粗黑框、硬邊位移陰影、標題是斜放的旁白框。
+   3. 日漫語彙：集中線把視線導向英雄、速度線當底紋、直排擬聲字當裝飾。
+   4. 提示不蓋臉（沿用 hero-maker-steam.css 的規則）。 */
+
+@font-face { font-family: "Hero Bangers"; src: url("fonts/Bangers-Regular.ttf") format("truetype"); font-display: block; }
+@font-face { font-family: "Hero Gothic"; src: url("fonts/NotoSansTC-wght.ttf") format("truetype"); font-weight: 100 900; font-display: block; }
+
+.game-frame {
+  --ink: #121016;
+  --paper: #f7efdc;
+  --paper-deep: #ead9b2;
+  --hero-red: #e3262e;
+  --hero-red-deep: #a8121b;
+  --pow-yellow: #ffcf1f;
+  --cobalt: #1f4fd8;
+  --comic-ink: var(--ink);
+  --comic-yellow: var(--pow-yellow);
+  --comic-red: var(--hero-red);
+  --comic-teal: var(--cobalt);
+  --comic-panel: var(--paper);
+  --dots: radial-gradient(circle, currentColor .11cqw, transparent .12cqw) 0 0 / .56cqw .56cqw;
+  --line: .22cqw solid var(--ink);
+  --drop: .34cqw .38cqw 0 var(--ink);
+  font-family: "Hero Gothic", "Microsoft JhengHei", sans-serif !important;
+  background: var(--hero-red) !important;
+  border-color: var(--ink) !important;
+}
+.game-frame :is(h1, h2, h3, strong, b, button) { font-family: "Hero Bangers", "Hero Gothic", "Microsoft JhengHei", sans-serif; letter-spacing: .02em; }
+.game-frame .print-grain { opacity: .14; mix-blend-mode: multiply; }
+
+/* ── 刊頭：漫畫封面的報頭 ── */
+.game-frame .comic-header.game-header {
+  background:
+    radial-gradient(circle, #0000002e .11cqw, transparent .12cqw) 0 0 / .56cqw .56cqw,
+    var(--hero-red) !important;
+  border-bottom: .34cqw solid var(--ink) !important;
+  color: #fff;
+}
+.game-frame .comic-header .brand-block {
+  background: var(--pow-yellow) !important;
+  border-right: .34cqw solid var(--ink);
+  clip-path: polygon(0 0, 100% 0, 91% 100%, 0 100%) !important;
+  color: var(--ink);
+}
+.game-frame .comic-header .brand-block h1 {
+  font-size: 4.4cqw !important; line-height: .9; color: var(--hero-red) !important; font-style: normal;
+  -webkit-text-stroke: .2cqw var(--ink); paint-order: stroke fill; text-shadow: .28cqw .3cqw 0 var(--ink) !important;
+  transform: skew(-8deg) rotate(-2deg); transform-origin: left center;
+}
+.game-frame .comic-header .brand-block p { color: var(--ink) !important; font-weight: 900; letter-spacing: .28em; }
+.game-frame .comic-header .brand-block > span {
+  background: var(--ink); color: var(--pow-yellow) !important; padding: .2cqw .8cqw; transform: rotate(-3deg);
+  font-weight: 900; border: 0; box-shadow: none;
+}
+.game-frame .top-run-status strong { color: #fff !important; font-size: max(15px, 1.5cqw); text-shadow: .14cqw .16cqw 0 var(--ink); font-style: normal; }
+.game-frame .top-run-status strong b { color: var(--pow-yellow) !important; }
+.game-frame .top-run-status span { color: #fff !important; font-weight: 700; }
+.game-frame .header-button { background: var(--paper) !important; color: var(--ink) !important; border: var(--line) !important; box-shadow: .18cqw .2cqw 0 var(--ink); }
+
+/* ── 場景：紅底集中線，視線導向英雄 ── */
+.game-frame .comic-training-screen, .game-frame .training-room.comic-lab { background: var(--hero-red) !important; }
+.game-frame .comic-lab-wall {
+  background:
+    repeating-conic-gradient(from 0deg at 50% 46%, #00000000 0 3.2deg, #0000001f 3.2deg 4.1deg, #00000000 4.1deg 7.4deg, #ffffff14 7.4deg 8deg),
+    radial-gradient(circle at 50% 46%, #ff5a4a 0 24%, var(--hero-red) 46%, var(--hero-red-deep) 100%) !important;
+}
+.game-frame .comic-lab-wall > i { display: none !important; }
+.game-frame .room-floor {
+  background:
+    repeating-linear-gradient(96deg, transparent 0 5cqw, #0000002e 5cqw 5.16cqw),
+    var(--cobalt) !important;
+  border-top: .34cqw solid var(--ink) !important;
+}
+.game-frame .hero-pod { display: none !important; }
+
+/* ── 面板＝漫畫格 ── */
+.game-frame :is(.hero-status-panel, .phase-shop-panel) {
+  background:
+    radial-gradient(circle, #1210161a .1cqw, transparent .11cqw) 0 0 / .5cqw .5cqw,
+    var(--paper) !important;
+  border: .3cqw solid var(--ink) !important; border-radius: 0 !important; box-shadow: var(--drop) !important;
+  color: var(--ink) !important; outline: 0 !important;
+}
+.game-frame .hero-status-panel { transform: rotate(-.6deg); }
+.game-frame .phase-shop-panel { transform: rotate(.5deg); }
+.game-frame :is(.hero-status-panel, .phase-shop-panel) :is(strong, span, small, p, h2, b, div) { color: var(--ink); text-shadow: none; }
+.game-frame :is(.clipboard-clip, .phase-panel-title) {
+  background: var(--pow-yellow) !important; color: var(--ink) !important; border: .26cqw solid var(--ink) !important; border-radius: 0 !important;
+  box-shadow: .2cqw .22cqw 0 var(--ink); transform: rotate(-3deg); font-family: "Hero Bangers", sans-serif; font-size: 2.1cqw !important;
+  -webkit-text-stroke: 0; text-shadow: none !important; padding: .1cqw 1.2cqw !important; letter-spacing: .08em;
+}
+.game-frame .status-summary small, .game-frame .status-grid span { color: var(--hero-red) !important; font-weight: 900; }
+.game-frame .status-grid b { color: var(--ink) !important; font-family: "Hero Bangers", sans-serif; font-size: 1.5em; }
+.game-frame #heroTypeLabel { color: var(--ink) !important; font-family: "Hero Gothic", sans-serif; font-weight: 900; }
+.game-frame .body-parts-summary { background: #fff !important; border: .2cqw solid var(--ink) !important; border-radius: 0 !important; }
+.game-frame .body-parts-summary span { color: var(--ink) !important; border-color: #12101633 !important; font-weight: 700; }
+/* 部位改兩欄，把高度讓給成長提示，不然提示會跟底下的「等待你的指示」疊字 */
+@media (min-width: 901px) {
+  .game-frame .body-parts-summary { display: grid !important; grid-template-columns: 1fr 1fr; }
+  .game-frame .growth-hints { margin-top: .4cqw !important; gap: .25cqw !important; }
+  .game-frame .growth-hint small { display: none; }
+}
+.game-frame .hand .menu-card .card-lock-reason { top: 66% !important; }
+.game-frame .growth-hint span { color: var(--hero-red) !important; }
+.game-frame .growth-hint i { background: linear-gradient(var(--hero-red), var(--hero-red)) 0 / var(--fill, 0%) 100% no-repeat, #fff !important; border: .14cqw solid var(--ink) !important; border-radius: 0 !important; }
+.game-frame .growth-hint small { color: var(--ink) !important; opacity: .8; }
+.game-frame .selected-card-peek { border-top: .22cqw dashed var(--ink) !important; }
+.game-frame .selected-card-peek small { color: var(--hero-red) !important; font-weight: 900; }
+.game-frame .selected-effects span { background: var(--pow-yellow) !important; color: var(--ink) !important; border: .14cqw solid var(--ink) !important; border-radius: 0 !important; }
+
+.game-frame .training-phase-box { background: var(--ink) !important; border: 0 !important; border-radius: 0 !important; }
+.game-frame .training-phase-box :is(strong, span, b, small) { color: var(--pow-yellow) !important; }
+.game-frame .next-enemy {
+  background: var(--hero-red) !important; border: .26cqw solid var(--ink) !important; border-radius: 0 !important; box-shadow: .2cqw .22cqw 0 var(--ink);
+  transform: rotate(-1deg);
+}
+.game-frame .next-enemy :is(strong, span, small) { color: #fff !important; }
+.game-frame .next-enemy small { color: var(--pow-yellow) !important; }
+.game-frame .energy-heading strong, .game-frame .energy-heading b { color: var(--hero-red) !important; font-family: "Hero Bangers", sans-serif; }
+.game-frame .energy-pips > * { border-radius: 0 !important; border: .16cqw solid var(--ink) !important; transform: skew(-12deg); }
+.game-frame .shop-title { color: var(--ink) !important; font-family: "Hero Gothic", sans-serif; font-weight: 900; -webkit-text-stroke: 0; }
+.game-frame .shop-item { background: #fff !important; border: .2cqw solid var(--ink) !important; border-radius: 0 !important; }
+.game-frame .shop-icon { background: var(--ink) !important; color: var(--pow-yellow) !important; border-radius: 0 !important; }
+.game-frame .deck-status > div { background: #fff !important; border: .18cqw solid var(--ink) !important; border-radius: 0 !important; }
+.game-frame .refresh-hand-button { background: #fff !important; color: var(--ink) !important; border: .2cqw solid var(--ink) !important; border-radius: 0 !important; }
+.game-frame .start-battle-button {
+  background: var(--pow-yellow) !important; color: var(--ink) !important; border: .28cqw solid var(--ink) !important; border-radius: 0 !important;
+  clip-path: none !important; box-shadow: .26cqw .3cqw 0 var(--ink) !important; transform: skew(-6deg);
+}
+.game-frame .start-battle-button :is(strong, span, small, b) { color: var(--ink) !important; }
+.game-frame .enter-battle-button, .game-frame .start-battle-button.ready { background: var(--hero-red) !important; }
+.game-frame :is(.enter-battle-button, .start-battle-button.ready) :is(strong, span, small, b) { color: #fff !important; }
+
+/* 訓練負荷軸 */
+.game-frame .load-axis-label :is(span, b) { color: #fff !important; text-shadow: .12cqw .14cqw 0 var(--ink); font-weight: 900; }
+.game-frame .collision-track { border: .22cqw solid var(--ink) !important; border-radius: 0 !important; background: var(--paper) !important; }
+
+/* 英雄檢視區：一格漫畫 */
+.game-frame .hero-3d-preview { border: .34cqw solid var(--ink) !important; border-radius: 0 !important; background: var(--ink) !important; box-shadow: .5cqw .56cqw 0 var(--ink) !important; }
+.game-frame :is(.hero-3d-toolbar, .hero-3d-targets) { background: var(--ink) !important; }
+.game-frame :is(.hero-3d-toolbar button, .hero-3d-target) {
+  background: var(--paper) !important; color: var(--ink) !important; border: .16cqw solid var(--ink) !important; border-radius: 0 !important;
+  font-family: "Hero Gothic", sans-serif; font-weight: 900; transform: skew(-8deg);
+}
+.game-frame .hero-3d-target.valid-target { background: var(--pow-yellow) !important; box-shadow: 0 0 0 .18cqw var(--hero-red); }
+.game-frame .hero-3d-target.invalid-target { opacity: .35; }
+.game-frame .hero-3d-view-state { color: var(--pow-yellow) !important; font-weight: 700; }
+.game-frame .hero-3d-viewport {
+  background:
+    radial-gradient(circle at 50% 46%, #fffbe0 0 20%, transparent 20.6%),
+    repeating-conic-gradient(from 0deg at 50% 46%, var(--pow-yellow) 0 6deg, #ffb400 6deg 12deg) !important;
+}
+.game-frame .hero-3d-viewport::after { color: var(--hero-red); background: var(--dots); opacity: .55; }
+.game-frame .hero-training-zone .hero-speech, .game-frame .show-hero-3d .hero-speech { background: var(--ink) !important; border-top: .22cqw solid var(--pow-yellow) !important; font-weight: 700; }
+.game-frame .training-opponent { filter: drop-shadow(.2cqw .22cqw 0 var(--ink)); }
+.game-frame .turn-banner {
+  background: var(--pow-yellow) !important; color: var(--ink) !important; border: .34cqw solid var(--ink) !important; clip-path: none !important;
+  box-shadow: .5cqw .56cqw 0 var(--ink) !important; transform: translate(-50%, -50%) rotate(-3deg) skew(-8deg) !important;
+}
+.game-frame .turn-banner strong { font-size: 3.4cqw; color: var(--hero-red); -webkit-text-stroke: .12cqw var(--ink); paint-order: stroke fill; }
+.game-frame .turn-banner span { color: var(--ink); font-weight: 900; }
+.game-frame .turn-banner.enemy { background: var(--ink) !important; }
+.game-frame .turn-banner.enemy strong { color: var(--pow-yellow); }
+.game-frame .turn-banner.enemy span { color: #fff; }
+.game-frame .combo-readout { background: var(--ink) !important; border: .22cqw solid var(--pow-yellow) !important; border-radius: 0 !important; transform: rotate(-2deg); }
+
+/* 英雄那一格往上收一點，底部字幕條整條露在手牌上方 */
+@media (min-width: 901px) {
+  .game-frame .hero-3d-preview { inset: 2.4% 16% 42.5% 15% !important; }
+  .game-frame .hero-training-zone .hero-speech, .game-frame .show-hero-3d .hero-speech { bottom: 43.2% !important; }
+}
+/* 日漫的擬聲字：直排、粗黑邊，放在英雄那一格兩側的紅牆上當氣氛，不壓任何面板 */
+.game-frame .hero-training-zone::before, .game-frame .hero-training-zone::after {
+  position: absolute; top: 6%; z-index: 1; writing-mode: vertical-rl; pointer-events: none;
+  font: 900 3.1cqw/1 "Hero Gothic", sans-serif; color: var(--pow-yellow); letter-spacing: .1em;
+  -webkit-text-stroke: .2cqw var(--ink); paint-order: stroke fill; text-shadow: .2cqw .22cqw 0 var(--ink); opacity: .95;
+}
+.game-frame .hero-training-zone::before { content: "ゴゴゴゴ"; left: 8.5%; transform: rotate(-6deg); }
+.game-frame .hero-training-zone::after { content: "ドドド"; right: 10%; top: 4%; transform: rotate(7deg); color: #fff; }
+.game-frame .hp-track { height: 1cqw !important; }
+
+/* ── 手牌區與卡牌 ── */
+.game-frame .hand-heading span { background: var(--ink) !important; color: var(--pow-yellow) !important; border-radius: 0 !important; font-family: "Hero Bangers", sans-serif; letter-spacing: .1em; }
+.game-frame .hand .menu-card {
+  --ink: #121016;
+  display: flex !important; flex-direction: column; gap: 0; width: 11.4cqw !important; height: 15.6cqw !important;
+  padding: 0 !important; overflow: visible !important; text-align: left;
+  background: var(--paper) !important; border: .26cqw solid var(--ink) !important; border-radius: .2cqw !important;
+  box-shadow: .3cqw .34cqw 0 var(--ink) !important; color: var(--ink);
+  font-family: "Hero Gothic", "Microsoft JhengHei", sans-serif;
+}
+.game-frame .hand .menu-card::before, .game-frame .hand .menu-card::after { display: none !important; }
+/* 圖區：屬性色＋網點＋集中線，大字破框 */
+.kc-art {
+  position: relative; display: block; height: 38%; flex: none; overflow: visible;
+  background: var(--card-accent); border-bottom: .24cqw solid var(--ink); color: #00000040;
+}
+.kc-art::before { content: ""; position: absolute; inset: 0; background: var(--dots); mask-image: linear-gradient(200deg, #000 0 35%, transparent 75%); }
+.kc-rays { position: absolute; inset: 0; background: repeating-conic-gradient(from 8deg at 62% 120%, #ffffff00 0 5deg, #ffffff66 5deg 7deg); }
+.kc-glyph {
+  position: absolute; right: 5%; top: -9%; font: 900 4.5cqw/1 "Hero Gothic", "Microsoft JhengHei", sans-serif; color: #fff;
+  -webkit-text-stroke: .28cqw var(--ink); paint-order: stroke fill; text-shadow: .24cqw .26cqw 0 var(--ink); transform: rotate(8deg);
+}
+.kc-group {
+  position: absolute; left: 0; bottom: 8%; padding: .08cqw .7cqw .08cqw .5cqw; background: var(--ink); color: var(--pow-yellow);
+  font: 900 max(10px, .78cqw)/1.4 "Hero Gothic", sans-serif; font-style: normal; clip-path: polygon(0 0, 100% 0, 88% 100%, 0 100%);
+}
+/* 費用：左上角的黃色爆炸框 */
+.kc-cost {
+  position: absolute; left: -1cqw; top: -1.1cqw; width: 3.5cqw; height: 3.5cqw; display: grid; place-items: center; z-index: 3;
+  background: var(--pow-yellow); color: var(--ink); font: 400 2.5cqw/1 "Hero Bangers", sans-serif;
+  clip-path: polygon(50% 0, 61% 17%, 79% 6%, 79% 26%, 98% 28%, 86% 44%, 100% 58%, 82% 64%, 86% 84%, 68% 78%, 60% 98%, 48% 82%, 34% 96%, 30% 76%, 10% 80%, 18% 60%, 0 50%, 17% 38%, 6% 20%, 26% 22%, 30% 4%, 42% 16%);
+  filter: drop-shadow(.16cqw .18cqw 0 var(--ink));
+}
+/* 標題：斜切的紅色橫幅壓在圖區下緣 */
+.kc-title {
+  position: relative; z-index: 2; display: block; margin: -1.05cqw -.5cqw .25cqw -.5cqw; padding: .22cqw .7cqw .26cqw;
+  background: var(--hero-red); border: .22cqw solid var(--ink); transform: rotate(-2.5deg) skew(-6deg); box-shadow: .16cqw .18cqw 0 var(--ink);
+}
+.kc-title h3 {
+  margin: 0; color: #fff; font: 900 max(13px, 1.12cqw)/1.15 "Hero Gothic", "Microsoft JhengHei", sans-serif !important;
+  white-space: nowrap; overflow: hidden; text-overflow: clip; text-shadow: .1cqw .12cqw 0 var(--ink); letter-spacing: 0;
+}
+.kc-target { display: block; padding: 0 .55cqw; font: 700 max(10px, .7cqw)/1.35 "Hero Gothic", sans-serif; color: #5a4a3a; }
+.kc-tags { display: flex; flex-wrap: wrap; align-content: flex-start; gap: .2cqw; padding: .3cqw .5cqw 0; flex: 1; min-height: 0; overflow: hidden; }
+.kc-tags span {
+  padding: .04cqw .38cqw; background: #fff; border: .13cqw solid var(--ink); color: var(--ink);
+  font: 900 max(10px, .76cqw)/1.45 "Hero Gothic", sans-serif; white-space: nowrap;
+}
+.kc-tags span.bad { background: var(--ink); color: #ff8f86; }
+.kc-tags span.element { background: var(--card-accent); color: #fff; text-shadow: .06cqw .07cqw 0 var(--ink); }
+.kc-shout { display: block; margin: .2cqw .5cqw 0; padding: .06cqw .36cqw; background: var(--pow-yellow); border: .12cqw solid var(--ink);
+  font: 700 max(9px, .62cqw)/1.4 "Hero Gothic", sans-serif; color: var(--ink); border-radius: .8cqw; }
+.kc-foot { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .3cqw; margin-top: auto; padding: .18cqw .5cqw; background: var(--ink); color: #fff; }
+.kc-foot b { color: var(--pow-yellow); font: 900 max(10px, .76cqw)/1.3 "Hero Gothic", sans-serif; }
+.kc-foot i { font: 700 max(10px, .72cqw)/1.3 "Hero Gothic", sans-serif; font-style: normal; text-align: center; }
+.kc-foot em { font: 700 max(10px, .72cqw)/1.3 "Hero Gothic", sans-serif; font-style: normal; color: #ff8f86; }
+.game-frame .hand .menu-card.selected { box-shadow: 0 0 0 .3cqw var(--pow-yellow), .5cqw .56cqw 0 var(--ink) !important; }
+.game-frame .hand .menu-card.locked { filter: grayscale(.85) brightness(.82); }
+.game-frame .hand .menu-card .card-lock-reason {
+  position: absolute; left: -.3cqw; right: -.3cqw; top: 42%; padding: .2cqw .4cqw; background: var(--ink); color: var(--pow-yellow);
+  font: 900 max(10px, .78cqw)/1.3 "Hero Gothic", sans-serif; text-align: center; transform: rotate(-4deg); border: .14cqw solid var(--pow-yellow); z-index: 4;
+}
+.game-frame .hand .menu-card:disabled { opacity: 1; }
+.card-flyer { border: .26cqw solid #121016 !important; border-radius: .2cqw !important; background: #f7efdc !important; box-shadow: .3cqw .34cqw 0 #121016 !important; }
+
+/* ── 戰鬥畫面 ── */
+.game-frame .battle-screen { background: var(--cobalt) !important; }
+.game-frame .battle-sky {
+  background:
+    repeating-linear-gradient(100deg, #ffffff00 0 2.4cqw, #ffffff1f 2.4cqw 2.6cqw, #ffffff00 2.6cqw 6cqw),
+    radial-gradient(circle, #ffffff2e .12cqw, transparent .13cqw) 0 0 / .6cqw .6cqw,
+    var(--cobalt) !important;
+}
+.game-frame .battle-sky i { display: none !important; }
+.game-frame .battle-ground { background: repeating-linear-gradient(96deg, transparent 0 5cqw, #0000002e 5cqw 5.16cqw), var(--pow-yellow) !important; border-top: .34cqw solid var(--ink) !important; }
+.game-frame .fighter-hud { background: var(--paper) !important; border: .3cqw solid var(--ink) !important; border-radius: 0 !important; box-shadow: var(--drop) !important; }
+.game-frame .hero-hud { transform: rotate(-.8deg); }
+.game-frame .enemy-hud { transform: rotate(.8deg); }
+.game-frame .fighter-hud small { color: var(--hero-red) !important; font-family: "Hero Bangers", sans-serif; letter-spacing: .08em; }
+.game-frame .fighter-hud strong { color: var(--ink) !important; font-family: "Hero Gothic", sans-serif; font-weight: 900; }
+.game-frame .hp-track { border: .2cqw solid var(--ink) !important; border-radius: 0 !important; background: #fff !important; transform: skew(-14deg); }
+.game-frame .hero-hud .hp-track i { background: var(--hero-red) !important; }
+.game-frame .enemy-hud .hp-track i { background: var(--ink) !important; }
+.game-frame .battle-round { background: var(--ink) !important; border: .3cqw solid var(--ink) !important; border-radius: 0 !important; box-shadow: .3cqw .34cqw 0 var(--hero-red) !important; transform: rotate(-2deg); }
+.game-frame .battle-round strong { color: var(--pow-yellow) !important; }
+.game-frame .battle-speech { background: #fff !important; border: .24cqw solid var(--ink) !important; border-radius: 1.2cqw !important; box-shadow: .2cqw .22cqw 0 var(--ink) !important; color: var(--ink) !important; font-weight: 900; }
+.game-frame .action-callout { background: var(--pow-yellow) !important; border: .3cqw solid var(--ink) !important; border-radius: 0 !important; box-shadow: var(--drop) !important; transform: translateX(-50%) rotate(-2deg) skew(-6deg) !important; }
+.game-frame .action-callout small { color: var(--hero-red) !important; }
+.game-frame .action-callout strong { color: var(--ink) !important; font-family: "Hero Gothic", sans-serif; font-weight: 900; }
+.game-frame .action-callout span { color: var(--ink) !important; font-weight: 700; }
+.game-frame .battle-feed { background: var(--ink) !important; border: .22cqw solid var(--pow-yellow) !important; border-radius: 0 !important; }
+.game-frame .battle-feed > span { color: var(--pow-yellow) !important; }
+.game-frame .result-overlay { background: #121016cc !important; }
+.game-frame .result-card { background: var(--paper) !important; border: .34cqw solid var(--ink) !important; border-radius: 0 !important; box-shadow: .6cqw .7cqw 0 var(--hero-red) !important; transform: rotate(-1deg); }
+.game-frame .result-card h2 { color: var(--hero-red) !important; font-family: "Hero Gothic", sans-serif; font-weight: 900; -webkit-text-stroke: .1cqw var(--ink); paint-order: stroke fill; }
+.game-frame .result-kicker { background: var(--ink) !important; color: var(--pow-yellow) !important; border-radius: 0 !important; }
+.game-frame .result-stats > div { background: #fff !important; border: .2cqw solid var(--ink) !important; border-radius: 0 !important; }
+.game-frame .result-card button { background: var(--hero-red) !important; color: #fff !important; border: .28cqw solid var(--ink) !important; border-radius: 0 !important; box-shadow: .26cqw .3cqw 0 var(--ink) !important; font-family: "Hero Gothic", sans-serif; font-weight: 900; }
+
+/* ── 局外層：標題、選基礎、名人堂、畢業、設定 ── */
+.meta-layer { font-family: "Hero Gothic", "Microsoft JhengHei", sans-serif !important; }
+.meta-menu-button { background: var(--pow-yellow) !important; border-radius: 0 !important; transform: skew(-8deg); font-family: "Hero Gothic", sans-serif !important; }
+.title-actions button { border-radius: 0 !important; background: var(--paper) !important; transform: skew(-6deg); font-family: "Hero Gothic", sans-serif; }
+.title-actions .primary { background: var(--pow-yellow) !important; color: var(--ink) !important; }
+.title-actions .danger { background: var(--ink) !important; color: var(--pow-yellow) !important; }
+.title-kicker { font-family: "Hero Bangers", sans-serif !important; color: var(--pow-yellow) !important; letter-spacing: .2em !important; }
+.title-screen { background: var(--hero-red) !important; }
+.title-screen::before { background: radial-gradient(circle, #0000003d .12cqw, transparent .13cqw) 0 0 / .62cqw .62cqw !important; }
+.title-copy h1 { font-family: "Hero Gothic", sans-serif !important; color: var(--pow-yellow) !important; font-weight: 900; }
+.title-copy::after {
+  content: "ドン！"; position: absolute; left: 25cqw; top: 1cqw; writing-mode: vertical-rl; font: 900 4cqw/1 "Hero Gothic", sans-serif;
+  color: #fff; -webkit-text-stroke: .22cqw var(--ink); paint-order: stroke fill; transform: rotate(8deg); opacity: .95;
+}
+.title-form { border-radius: 0 !important; background: var(--pow-yellow) !important; font-family: "Hero Gothic", sans-serif; }
+.creator-screen { background:
+  repeating-conic-gradient(from 0deg at 72% 52%, #00000000 0 4deg, #0000001f 4deg 5deg, #00000000 5deg 9deg),
+  var(--hero-red) !important; }
+:is(.creator-card, .graduate-card, .settings-card) { border-radius: 0 !important; background: var(--paper) !important; }
+.creator-card .title-kicker, .graduate-card .title-kicker { color: var(--hero-red) !important; }
+.segmented button { border-radius: 0 !important; font-family: "Hero Gothic", sans-serif; }
+.segmented button.active { background: var(--hero-red) !important; color: #fff !important; }
+.hall-screen { background: radial-gradient(circle, #0000003d .12cqw, transparent .13cqw) 0 0 / .62cqw .62cqw, var(--hero-red) !important; }
+.hall-screen header button, .hall-list button { border-radius: 0 !important; background: var(--paper) !important; font-family: "Hero Gothic", sans-serif; }
+.hall-list button.active { background: var(--pow-yellow) !important; }
+.hall-stage { border-radius: 0 !important; border-width: .34cqw !important; }
+.graduate-grade { background: var(--hero-red) !important; font-family: "Hero Bangers", sans-serif !important; border-radius: 0 !important;
+  clip-path: polygon(50% 0, 61% 17%, 79% 6%, 79% 26%, 98% 28%, 86% 44%, 100% 58%, 82% 64%, 86% 84%, 68% 78%, 60% 98%, 48% 82%, 34% 96%, 30% 76%, 10% 80%, 18% 60%, 0 50%, 17% 38%, 6% 20%, 26% 22%, 30% 4%, 42% 16%);
+  width: 11cqw !important; height: 11cqw !important; border: 0 !important; box-shadow: none !important; filter: drop-shadow(.3cqw .34cqw 0 var(--ink)); }
+.settings-card input[type="range"] { border-radius: 0 !important; background: linear-gradient(var(--hero-red), var(--hero-red)) 0 / var(--fill, 60%) 100% no-repeat, #fff !important; }
+.meta-layer, .title-screen, .creator-screen, .hall-screen, .graduate-screen, .settings-screen {
+  --ink: #121016; --paper: #f7efdc; --hero-red: #e3262e; --pow-yellow: #ffcf1f; --cobalt: #1f4fd8;
+}
+
+/* 中途事件（2026-12-06）：蓋住手牌區，選完才能出牌；位置在下緣，不蓋英雄的臉。
+   掛在訓練畫面最上層（不放在手牌區裡），3D 檢視區才不會擋到選項 */
+.training-screen > .event-panel {
+  position: absolute; left: 25.5%; right: 24%; bottom: 1%; height: 30%; z-index: 1000; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto 1fr;
+  column-gap: 1.2cqw; padding: .9cqw 1.4cqw; background: var(--paper, #f7efdc); border: .34cqw solid var(--ink, #121016);
+  box-shadow: .5cqw .5cqw 0 var(--ink, #121016); font-family: "Hero Gothic", "Noto Sans TC", sans-serif; color: var(--ink, #121016);
+}
+.training-screen > .event-panel[hidden] { display: none; }
+.event-panel .event-kicker { grid-column: 1; grid-row: 1 / 4; align-self: start; writing-mode: vertical-rl; background: var(--hero-red, #e3262e);
+  color: #fff; font-weight: 900; font-size: 1.1cqw; padding: .5cqw .3cqw; letter-spacing: .2em; }
+.event-panel strong { grid-column: 2; font-size: 1.7cqw; font-weight: 900; background: var(--pow-yellow, #ffcf1f); justify-self: start;
+  padding: .1cqw .8cqw; transform: skew(-6deg); border: .2cqw solid var(--ink, #121016); }
+.event-panel p { grid-column: 2; margin: .4cqw 0; font-size: 1.15cqw; font-weight: 700; }
+.event-panel .event-choices { grid-column: 2; display: flex; gap: 1cqw; align-items: stretch; }
+.event-panel .event-choices button { flex: 1; display: grid; gap: .2cqw; text-align: left; padding: .5cqw .9cqw; cursor: pointer;
+  background: #fff; border: .24cqw solid var(--ink, #121016); box-shadow: .3cqw .3cqw 0 var(--ink, #121016); font: inherit; color: inherit; }
+.event-panel .event-choices button b { font-size: 1.25cqw; font-weight: 900; }
+.event-panel .event-choices button small { font-size: .95cqw; }
+.event-panel .event-choices button:first-child { background: var(--pow-yellow, #ffcf1f); }
+.event-panel .event-choices button:hover { transform: translate(-.1cqw, -.1cqw); box-shadow: .4cqw .4cqw 0 var(--ink, #121016); }

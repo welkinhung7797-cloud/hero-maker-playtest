@@ -1,0 +1,198 @@
+/* 英雄製造所：新畫風舞台與局外層樣式（疊在 hero-maker-gameplay.css 之後） */
+
+.hero-style-lab-link, .hero-3d-toggle { display: none; }
+.hall-screen header button { color: #10131d; }
+
+/* 養成畫面：3D 英雄不再關在深色方框裡，站在漫畫放射底上 */
+.hero-3d-preview {
+  border-color: var(--comic-ink);
+  background: #ffd33d;
+  box-shadow: .3cqw .34cqw 0 var(--comic-ink);
+}
+.hero-3d-viewport {
+  background:
+    radial-gradient(circle at 50% 46%, #fff6c9 0 22%, transparent 23%),
+    repeating-conic-gradient(from 0deg at 50% 46%, #ffd33d 0 9deg, #ffbf2e 9deg 18deg);
+  position: relative;
+}
+.hero-3d-viewport::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(#e2562a55 .11cqw, transparent .12cqw) 0 0 / .62cqw .62cqw;
+  mask-image: linear-gradient(to top, #000 0, transparent 46%);
+}
+.hero-3d-viewport canvas { position: relative; z-index: 1; }
+@media (min-width: 901px) {
+  .hero-3d-preview { inset: 3% 16% 38% 15%; }
+}
+.hero-3d-toolbar, .hero-3d-targets { background: #172832; }
+
+/* ── 不蓋臉（業主 2026-12-01：「很多升級畫面都在蓋臉」）──
+   英雄的頭永遠在檢視區上半部，所以所有提示一律放到檢視區下緣或更下面，不准浮在角色上。 */
+@media (min-width: 901px) {
+  /* 英雄台詞：從頭旁邊的對話框改成檢視區底部的字幕條 */
+  .game-frame .hero-training-zone .hero-speech,
+  .game-frame .show-hero-3d .hero-speech {
+    top: auto !important; bottom: 38.6% !important; left: 15.6% !important; right: 16.6% !important;
+    width: auto !important; min-height: 0 !important; z-index: 20;
+    padding: .4cqw .9cqw; border: 0; border-radius: 0; border-top: .16cqw solid var(--comic-ink);
+    background: #10131de6; color: #fff; box-shadow: none; transform: none !important;
+    font-size: max(13px, .95cqw); text-align: center;
+  }
+  .game-frame .hero-speech::after { display: none; }
+  .game-frame .hero-speech.talk { animation: none; }
+  /* 回合橫幅：原本壓在英雄臉上，移到手牌區上方 */
+  .game-frame .turn-banner { top: 71% !important; }
+}
+/* 戰鬥中的招式名牌：從兩人頭頂之間移到畫面下方、戰況列上面 */
+.game-frame .battlefield.has-arena .action-callout { top: auto !important; bottom: 8.5%; width: 22cqw; padding: .35cqw 1cqw; }
+/* 戰鬥台詞框：貼到最外側，不伸進角色站的區域 */
+.game-frame .battlefield.has-arena .hero-battle-speech { left: -8% !important; right: auto; top: -3% !important; }
+.game-frame .battlefield.has-arena .enemy-battle-speech { right: -6% !important; left: auto; top: -3% !important; }
+
+/* 戰鬥畫面：英雄與怪人在同一個 3D 舞台 */
+.battle-arena-3d {
+  position: absolute;
+  inset: 12% 0 0 0;
+  z-index: 6;
+  pointer-events: none;
+}
+.battle-arena-3d canvas { display: block; width: 100%; height: 100%; }
+.battlefield.has-arena .battle-character,
+.battlefield.has-arena .fighter-shadow { visibility: hidden; }
+.battlefield.has-arena .fight-side { z-index: 9; }
+
+/* 成長提示：狀態面板裡「快變成什麼」的進度 */
+.growth-hints { margin-top: .7cqw; display: flex; flex-direction: column; gap: .5cqw; }
+.growth-hint { display: grid; grid-template-columns: 1fr; gap: .18cqw; color: #fff; }
+.growth-hint span { font-size: max(12px, .9cqw); font-weight: 900; color: var(--comic-yellow, #ffd33d); }
+.growth-hint i { display: block; height: .5cqw; border: .1cqw solid #10131d; border-radius: 1cqw;
+  background: linear-gradient(#ffd33d, #ffd33d) 0 / var(--fill, 0%) 100% no-repeat, #0b3f44; }
+.growth-hint small { font-size: max(11px, .72cqw); opacity: .85; }
+
+/* 局外層 */
+.meta-layer { position: absolute; inset: 0; z-index: 2000; pointer-events: none; font-family: "Hero Bricolage", "Microsoft JhengHei", sans-serif; }
+.meta-layer.open { pointer-events: auto; }
+.meta-menu-button {
+  position: absolute; top: .3cqw; right: 1cqw; pointer-events: auto;
+  padding: .12cqw .9cqw; border: .16cqw solid #10131d; border-radius: .4cqw;
+  background: #ffd33d; color: #10131d; font: 900 max(13px, 1cqw) "Microsoft JhengHei", sans-serif;
+  box-shadow: .18cqw .2cqw 0 #10131d; cursor: pointer;
+}
+.meta-layer.open .meta-menu-button { display: none; }
+.meta-screen { position: absolute; inset: 0; color: #10131d; }
+.meta-screen[hidden] { display: none; }
+
+.meta-layer button { font-family: inherit; cursor: pointer; }
+.title-actions { display: flex; flex-direction: column; gap: .7cqw; width: 22cqw; }
+.title-actions button {
+  padding: .75cqw 1.2cqw; border: .2cqw solid #10131d; border-radius: .5cqw; background: #fff6dc; color: #10131d;
+  font-size: max(15px, 1.35cqw); font-weight: 900; text-align: left; box-shadow: .26cqw .3cqw 0 #10131d;
+  transition: transform .08s, box-shadow .08s;
+}
+.title-actions button:hover, .title-actions button:focus-visible { transform: translate(-.12cqw, -.12cqw); box-shadow: .38cqw .42cqw 0 #10131d; outline: none; }
+.title-actions button:active { transform: translate(.2cqw, .22cqw); box-shadow: .06cqw .08cqw 0 #10131d; }
+.title-actions .primary { background: #ef3f3d; color: #fff; font-size: max(18px, 1.75cqw); }
+.title-actions .danger { background: #10131d; color: #ffd33d; }
+.title-kicker { margin: 0; font: 900 max(14px, 1.5cqw) "Hero Shoulders", Impact, sans-serif; letter-spacing: .3em; color: #ef3f3d; }
+
+.title-screen { background: #2a55d8; overflow: hidden; }
+.title-burst {
+  position: absolute; inset: -20%;
+  background:
+    radial-gradient(circle at 68% 52%, #fff6c9 0 13%, transparent 13.4%),
+    repeating-conic-gradient(from 4deg at 68% 52%, #ffd33d 0 7deg, #ffb81f 7deg 14deg);
+  clip-path: polygon(38% 0, 100% 0, 100% 100%, 30% 100%);
+}
+.title-screen::before {
+  content: ""; position: absolute; inset: 0;
+  background: radial-gradient(#10131d33 .12cqw, transparent .13cqw) 0 0 / .7cqw .7cqw;
+  mask-image: linear-gradient(100deg, #000 0 30%, transparent 46%);
+}
+.title-screen::after {
+  content: ""; position: absolute; top: -10%; bottom: -10%; left: 33.2%; width: 1cqw;
+  background: #10131d; transform: rotate(8.2deg); transform-origin: center;
+}
+.title-copy { position: absolute; left: 5.5cqw; top: 6cqw; z-index: 2; color: #fff; }
+.title-copy h1 {
+  margin: .3cqw 0 .6cqw; font-size: 8.4cqw; line-height: .98; font-weight: 900; color: #ffd33d;
+  -webkit-text-stroke: .34cqw #10131d; paint-order: stroke fill; text-shadow: .5cqw .55cqw 0 #10131d;
+  transform: skew(-7deg) rotate(-3deg); transform-origin: left center;
+}
+.title-copy .title-kicker { color: #fff; }
+.title-tagline { margin: 0 0 1.6cqw; font-size: max(15px, 1.5cqw); font-weight: 700; }
+.title-tagline b { color: #ffd33d; }
+.title-office { margin: 1.4cqw 0 0; font-size: max(12px, .95cqw); opacity: .92; }
+.title-hero { position: absolute; left: 40%; right: 2%; top: 3%; bottom: 9%; z-index: 1; }
+.title-hero canvas, .hall-hero canvas { display: block; width: 100%; height: 100%; }
+.title-form {
+  position: absolute; right: 6%; bottom: 3.4%; z-index: 2; margin: 0; padding: .55cqw 1.3cqw;
+  border: .2cqw solid #10131d; background: #fff; font-size: max(15px, 1.5cqw); font-weight: 900;
+  box-shadow: .26cqw .3cqw 0 #10131d; transform: rotate(-2deg);
+}
+
+.hall-screen { background: #136e78; display: grid; grid-template: auto 1fr / 34% 1fr; gap: 1.2cqw; padding: 2.4cqw 3cqw; }
+.hall-screen header { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 1.6cqw; color: #fff; }
+.hall-screen h2 { margin: 0; font-size: 3.2cqw; color: #ffd33d; -webkit-text-stroke: .16cqw #10131d; paint-order: stroke fill; }
+.hall-screen header p { margin: 0; flex: 1; font-size: max(12px, 1cqw); }
+.hall-screen header button, .hall-list button {
+  border: .16cqw solid #10131d; border-radius: .4cqw; background: #fff6dc; font-weight: 900; box-shadow: .18cqw .2cqw 0 #10131d;
+}
+.hall-screen header button { padding: .5cqw 1.4cqw; font-size: max(14px, 1.2cqw); }
+.hall-list { margin: 0; padding: 0 .6cqw .6cqw 0; list-style: none; overflow-y: auto; display: flex; flex-direction: column; gap: .6cqw; }
+.hall-list button { display: grid; grid-template: auto auto / 3.2cqw 1fr; column-gap: .8cqw; width: 100%; padding: .6cqw .8cqw; text-align: left; }
+.hall-list button b { grid-row: 1 / 3; align-self: center; font: 900 2.4cqw "Hero Shoulders", Impact, sans-serif; color: #ef3f3d; text-align: center; }
+.hall-list button span { font-size: max(13px, 1.15cqw); }
+.hall-list button em { font-style: normal; font-weight: 400; font-size: max(11px, .85cqw); color: #555; }
+.hall-list button.active { background: #ffd33d; }
+.hall-stage { position: relative; border: .2cqw solid #10131d; border-radius: .6cqw; overflow: hidden;
+  background: radial-gradient(circle at 50% 48%, #fff6c9 0 20%, transparent 20.5%), repeating-conic-gradient(from 0deg at 50% 48%, #ffd33d 0 9deg, #ffbf2e 9deg 18deg); }
+.hall-hero { position: absolute; inset: 0 0 12% 0; }
+.hall-stage p { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: .7cqw 1cqw; background: #10131d; color: #fff; font-size: max(13px, 1.15cqw); font-weight: 700; text-align: center; }
+
+.graduate-screen { background: repeating-conic-gradient(from 0deg at 70% 50%, #ffd33d 0 8deg, #ffb81f 8deg 16deg); }
+.graduate-card { position: absolute; left: 5cqw; top: 50%; transform: translateY(-50%) rotate(-1.5deg); width: 36cqw; padding: 2cqw 2.4cqw;
+  border: .26cqw solid #10131d; border-radius: .7cqw; background: #fff6dc; box-shadow: .6cqw .7cqw 0 #10131d; }
+.graduate-card h2 { margin: .4cqw 0; font-size: 2.9cqw; line-height: 1.15; }
+.graduate-card p { margin: .4cqw 0; font-size: max(13px, 1.1cqw); font-weight: 700; }
+.graduate-card .title-actions { margin-top: 1.2cqw; width: 100%; }
+.graduate-grade { position: absolute; right: -2.4cqw; top: -3cqw; width: 8cqw; height: 8cqw; display: grid; place-items: center;
+  border: .3cqw solid #10131d; border-radius: 50%; background: #ef3f3d; color: #fff; font: 900 5.4cqw "Hero Shoulders", Impact, sans-serif;
+  box-shadow: .4cqw .45cqw 0 #10131d; transform: rotate(12deg); }
+.graduate-hero { left: 44%; inset-block: 2% 2%; }
+
+.settings-screen { display: grid; place-items: center; background: #10131dcc; }
+.settings-card { width: 40cqw; padding: 2cqw 2.6cqw; border: .26cqw solid #10131d; border-radius: .7cqw; background: #fff6dc; box-shadow: .6cqw .7cqw 0 #10131d; }
+.settings-card h2 { margin: 0 0 1.2cqw; font-size: 2.6cqw; }
+.settings-card label, .settings-row { display: grid; grid-template-columns: 9cqw 1fr 3.4cqw; align-items: center; gap: 1cqw; margin-bottom: 1.1cqw; font-size: max(14px, 1.2cqw); font-weight: 900; }
+.settings-card output { text-align: right; font-variant-numeric: tabular-nums; }
+.settings-card input[type="range"] { appearance: none; width: 100%; height: .9cqw; border: .16cqw solid #10131d; border-radius: 1cqw;
+  background: linear-gradient(#ef3f3d, #ef3f3d) 0 / var(--fill, 60%) 100% no-repeat, #fff; }
+.settings-card input[type="range"]::-webkit-slider-thumb { appearance: none; width: 1.9cqw; height: 1.9cqw; border: .2cqw solid #10131d; border-radius: 50%; background: #fff; box-shadow: .12cqw .14cqw 0 #10131d; }
+.segmented { display: flex; grid-column: 2 / 4; }
+.segmented button { flex: 1; padding: .55cqw; border: .16cqw solid #10131d; background: #fff; font-size: max(13px, 1.1cqw); font-weight: 900; }
+.segmented button:first-child { border-radius: .4cqw 0 0 .4cqw; border-right: 0; }
+.segmented button:last-child { border-radius: 0 .4cqw .4cqw 0; }
+.segmented button.active { background: #10131d; color: #ffd33d; }
+.settings-card .title-actions { width: 100%; display: grid; grid-template-columns: 1fr 1fr; margin-top: 1.4cqw; }
+.settings-card .title-actions button { font-size: max(14px, 1.2cqw); text-align: center; }
+.creator-screen { background: repeating-conic-gradient(from 0deg at 72% 52%, #26c9bd 0 8deg, #1eb3a8 8deg 16deg); }
+.creator-card { position: absolute; left: 4.5cqw; top: 50%; transform: translateY(-50%); width: 40cqw; padding: 2cqw 2.4cqw;
+  border: .26cqw solid #10131d; border-radius: .7cqw; background: #fff6dc; box-shadow: .6cqw .7cqw 0 #10131d; }
+.creator-card h2 { margin: .3cqw 0 .6cqw; font-size: 2.6cqw; }
+.creator-note { margin: 0 0 1.4cqw; font-size: max(13px, 1.05cqw); font-weight: 700; line-height: 1.5; }
+.creator-row { display: grid; grid-template-columns: 5cqw 1fr; align-items: center; gap: 1cqw; margin-bottom: 1.1cqw; font-size: max(14px, 1.2cqw); font-weight: 900; }
+.creator-row .segmented { grid-column: 2; }
+.creator-row .segmented button { border-radius: 0; border-right: 0; }
+.creator-row .segmented button:first-child { border-radius: .4cqw 0 0 .4cqw; }
+.creator-row .segmented button:last-child { border-radius: 0 .4cqw .4cqw 0; border-right: .16cqw solid #10131d; }
+.creator-card .title-actions { width: 100%; margin-top: 1.6cqw; }
+.creator-hero { left: 48%; inset-block: 2% 2%; }
+.intro-card { width: 54cqw; }
+.intro-card ol { margin: 0; padding-left: 1.6em; font-size: max(14px, 1.25cqw); line-height: 1.55; }
+.intro-card li { margin-bottom: .7cqw; }
+.intro-card b { color: #c22a22; }
+.intro-card .title-actions { display: flex; }
+.settings-note { min-height: 1.4em; margin: 1cqw 0 0; font-size: max(12px, .95cqw); color: #b3261e; font-weight: 700; }
