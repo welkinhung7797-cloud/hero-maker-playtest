@@ -120,6 +120,8 @@
       // 中途事件：還沒選的事件留著，讀檔後照樣要選；閉關那天讀回來仍是閉關
       pendingEvent: value.phase === "training" && Object.hasOwn(globalThis.HeroMakerRules?.EVENTS ?? {}, value.pendingEvent) ? value.pendingEvent : null,
       studyDay: value.phase === "training" && value.studyDay === true,
+      // 這一輪的紀錄（舊存檔沒有＝空的）；有怪字的那幾筆丟掉，不讓整份存檔作廢
+      log: Array.isArray(value.log) ? value.log.filter(label).slice(-400) : [],
       busy: false, selectedCardId: null, previewCardId: null, draggingCardId: null,
       pointerDrag: null, suppressClickCardId: null,
     };

@@ -126,6 +126,7 @@
   layer.className = "meta-layer";
   layer.innerHTML = `
     <button class="meta-menu-button" id="metaMenuButton" type="button">選單</button>
+    <button class="meta-menu-button journal-button" id="journalButton" type="button">紀錄・解鎖</button>
     <section class="meta-screen title-screen" id="titleScreen">
       <div class="title-burst" aria-hidden="true"></div>
       <div class="title-copy">
@@ -136,7 +137,7 @@
           <button id="titleStart" type="button" class="primary">開始養成</button>
           <button id="titleHall" type="button">英雄名人堂</button>
           <button id="titleDuel" type="button">挑戰擂台</button>
-          <button id="titleCodex" type="button">能力圖鑑</button>
+          <button id="titleCodex" type="button">紀錄與解鎖</button>
           <button id="titleSettings" type="button">設定</button>
           <button id="titleQuit" type="button">離開遊戲</button>
         </div>
@@ -173,7 +174,7 @@
       </div>
     </section>
     <section class="meta-screen codex-screen" id="codexScreen" hidden>
-      <header><h2>能力圖鑑</h2><p id="codexSummary"></p><button id="codexBack" type="button">返回</button></header>
+      <header><h2>紀錄與解鎖</h2><p id="codexSummary"></p><button id="codexBack" type="button">返回</button></header>
       <div class="codex-body" id="codexBody"></div>
     </section>
     <section class="meta-screen graduate-screen" id="graduateScreen" hidden>
@@ -423,13 +424,48 @@
       return [];
     }
   }
-  function showCodex() {
+  // 紀錄與解鎖：這一輪做過什麼、事務所升級會開哪些牌、每種能力怎麼養出來（沒養過的也看得到名字和條件）
+  let codexFrom = "title";
+  function showCodex(from = "title") {
+    codexFrom = from;
     show("codex");
     const entries = codexEntries();
     const have = entries.filter(item => data.codex.includes(item.key)).length;
-    $("#codexSummary").textContent = `已發現 ${have}／${entries.length}。英雄畢業時，身上有的能力會登記在這裡。`;
+    $("#codexSummary").textContent = `能力已養出 ${have}／${entries.length}｜${rankName()}第 ${level()} 級｜已畢業 ${data.hall.length} 位英雄`;
     const body = $("#codexBody");
     body.innerHTML = "";
+    const section = (text, className) => {
+      const title = document.createElement("h3"), list = document.createElement("ul");
+      title.textContent = text;
+      list.className = className;
+      body.append(title, list);
+      return list;
+    };
+    const row = (list, name, note, className) => {
+      const cell = document.createElement("li"), head = document.createElement("b"), tail = document.createElement("span");
+      cell.className = className;
+      head.textContent = name;
+      tail.textContent = note;
+      cell.append(head, tail);
+      list.append(cell);
+    };
+    const log = globalThis.HeroMakerLog?.() ?? [];
+    if (from === "game" || log.length) {
+      const list = section(`這一輪的紀錄（${log.length} 筆，新的在上面）`, "journal-log");
+      if (!log.length) row(list, "還沒有紀錄", "出第一張牌之後，這裡會記下每一步", "locked");
+      for (const line of [...log].reverse()) {
+        const [day, ...rest] = line.split("｜");
+        row(list, day, rest.join("｜"), line.includes("★") ? "found" : "plain");
+      }
+    }
+    const cards = rulesOf().CARDS ?? [];
+    const top = Math.max(0, ...cards.map(card => card.unlock ?? 0));
+    const office = section("事務所升級會多出來的牌（英雄畢業時，那一輪贏幾場就加幾點名聲；每 4 點升一級）", "journal-office");
+    for (let step = 1; step <= top; step += 1) {
+      const names = cards.filter(card => (card.unlock ?? 0) === step).map(card => card.name).join("、");
+      const open = level() >= step;
+      row(office, open ? `第 ${step} 級　已解鎖` : `第 ${step} 級　還差 ${step * 4 - data.fame} 點名聲`, names, open ? "found" : "locked");
+    }
     for (const group of ["能力零件", "元素之軀", "特殊原型"]) {
       const title = document.createElement("h3");
       const items = entries.filter(item => item.group === group);
@@ -440,8 +476,8 @@
         const cell = document.createElement("li");
         cell.className = found ? "found" : "locked";
         const name = document.createElement("b"), note = document.createElement("span");
-        name.textContent = found ? item.name : "？？？";
-        note.textContent = found ? item.note : "還沒養出來過";
+        name.textContent = found ? `${item.name}　已養出` : item.name;
+        note.textContent = item.note;
         cell.append(name, note);
         grid.append(cell);
       }
@@ -696,7 +732,8 @@
   $("#titleDuel").addEventListener("click", () => { sfx("click"); void showDuel(); });
   $("#titleCodex").addEventListener("click", () => { sfx("click"); showCodex(); });
   $("#duelBack").addEventListener("click", () => { sfx("click"); clearInterval(duelTimer); void showTitle(); });
-  $("#codexBack").addEventListener("click", () => { sfx("click"); void showTitle(); });
+  $("#codexBack").addEventListener("click", () => { sfx("click"); if (codexFrom === "game") show(null); else void showTitle(); });
+  $("#journalButton").addEventListener("click", () => { sfx("click"); showCodex("game"); });
   $("#duelCopy").addEventListener("click", () => void copyText($("#duelMineCode").value, $("#duelCopy")));
   $("#graduateCopy").addEventListener("click", () => void copyText($("#graduateCode").value, $("#graduateCopy")));
   $("#duelLoad").addEventListener("click", () => { sfx("click"); loadRival($("#duelRivalCode").value); });

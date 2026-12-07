@@ -209,6 +209,8 @@
     continueButton: $("#continueButton")
   };
 
+  const DROP_ZONES = [["head", "head"], ["arms", "arm-left"], ["arms", "arm-right"], ["core", "core"], ["butt", "butt"], ["legs", "legs"]];
+
   function init() {
     refs.trainingHero.innerHTML = heroArtMarkup("train");
     refs.battleHero.innerHTML = heroArtMarkup("battle");
@@ -216,12 +218,13 @@
     battleViewport.id = "battle3DViewport";
     battleViewport.className = "battle-arena-3d";
     $(".battlefield").append(battleViewport);
-    for (const partId of ALL_PARTS) {
+    // 落點：蓋在 3D 英雄身上的區塊（雙手左右各一塊），拿著牌的時候才出現。整個區塊都能放，不用瞄準小按鈕
+    for (const [partId, place] of DROP_ZONES) {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "hm-part hero-3d-target";
+      button.className = `hm-part drop-zone zone-${place}`;
       button.dataset.part = partId;
-      button.textContent = PARTS[partId].name;
+      button.innerHTML = `<b>${PARTS[partId].name}</b>`;
       refs.hero3DTargets.append(button);
     }
     bindEvents();
@@ -350,7 +353,14 @@
     }
   }
 
+  // 這一輪的紀錄：每一筆是一句話（第幾天做了什麼），給「紀錄與解鎖」畫面看；跟著存檔走
+  function addLog(text) {
+    state.log = [...(state.log ?? []), `第 ${state.day} 天｜${text}`.slice(0, 190)].slice(-400);
+  }
+  globalThis.HeroMakerLog = () => [...(state.log ?? [])];
+
   function resetGame() {
+    state.log = [];
     state.battleToken += 1;
     cancelPointerCardDrag();
     $$(".card-flyer, .morph-particle").forEach(node => node.remove());
@@ -503,12 +513,14 @@
     if (state.selectedCardId || state.busy || state.turnState !== "player" || state.trainingResolved) return;
     state.previewCardId = cardId;
     updateTargetHighlights();
+    updateSelectionPanel();
   }
 
   function clearPreview(cardId) {
     if (state.previewCardId !== cardId || state.selectedCardId) return;
     state.previewCardId = null;
     updateTargetHighlights();
+    updateSelectionPanel();
   }
 
   function getValidTargets(card) {
@@ -589,6 +601,7 @@
     updateAll();
     flashPart(partId);
     spawnMorphParticles(partElement, resolveEffect(state.parts[partId]));
+    addLog(`${card.name} → ${PARTS[partId].name}${hairNews ? `　★ ${hairNews}` : ""}`);
     sayHero(hairNews || (shoutResult.message ? `${card.reaction} ${shoutResult.message}` : card.reaction));
     state.busy = false;
     const trainingResult = resolveTrainingTerminalState();
@@ -706,12 +719,13 @@
     const enemyIntent = getOpponentIntent();
     const riskDamage = getRiskDamage(state.risk);
     const spiritLoss = enemyIntent.damage + riskDamage;
+    addLog(`回合結束：${enemyIntent.name}，精神 -${spiritLoss}`);
 
     refs.trainingOpponent.classList.add("acting");
     refs.opponentIntentPanel.classList.add("enemy-turn");
     refs.opponentActionLabel.textContent = `${enemyIntent.name}！精神 -${spiritLoss}`;
     presentTurnBanner(
-      "ENEMY TURN",
+      "對手回合",
       `${enemyIntent.name} ${enemyIntent.damage}＋事故 ${riskDamage}＝${spiritLoss} 傷害`,
       true
     );
@@ -764,7 +778,7 @@
       : drawResult.fatigue
         ? `牌庫已空，疲勞 ${drawResult.fatigue}`
         : `抽到「${CARD_BY_ID[drawResult.drawn].name}」`;
-    presentTurnBanner("YOUR TURN", `能量 ${state.maxEnergy}/${state.maxEnergy}・${drawLine}`, false);
+    presentTurnBanner("你的回合", `能量 ${state.maxEnergy}/${state.maxEnergy}・${drawLine}`, false);
     refs.opponentActionLabel.textContent = "新的訓練意圖已鎖定";
     updateAll();
     await wait(680);
@@ -847,7 +861,7 @@
     refs.loadAxisNumber.textContent = state.load;
     refs.loadFill.style.width = `${state.load}%`;
     refs.riskFill.style.width = `${state.risk}%`;
-    refs.riskNumber.textContent = `${state.risk} RISK`;
+    refs.riskNumber.textContent = `事故風險 ${state.risk}`;
     refs.comboName.textContent = state.comboName;
     refs.comboMultiplier.textContent = `×${state.comboMultiplier.toFixed(2)}`;
     refs.deckCount.textContent = state.drawPile.length;
@@ -864,16 +878,16 @@
     refs.endTurnButton.hidden = state.trainingResolved;
     refs.endTurnButton.disabled = state.busy || state.turnState !== "player";
     refs.endTurnButton.querySelector("span").textContent =
-      state.turnState === "opponent" ? "ENEMY TURN" : "FINISH TURN";
+      state.turnState === "opponent" ? "對手行動中" : "結束回合";
     refs.endTurnButton.querySelector("small").textContent =
-      state.turnState === "opponent" ? "DR. GLOOP 正在行動" : "把操作權交給對手 →";
+      state.turnState === "opponent" ? "" : "下一回合抽 1 張、能量回滿";
     refs.startBattleButton.hidden = !state.trainingResolved;
     refs.startBattleButton.disabled = state.busy || !state.trainingResolved;
     refs.startBattleButton.classList.toggle("ready", state.trainingResolved);
     refs.startBattleButton.querySelector("span").textContent =
-      state.trainingOutcome === "failure" ? "BATTLE INJURED" : "ENTER BATTLE";
+      state.trainingOutcome === "failure" ? "帶傷出戰" : "出戰";
     refs.startBattleButton.querySelector("small").textContent =
-      state.trainingOutcome === "failure" ? "帶著事故特徵進入實戰 →" : "完成訓練，進入實戰 →";
+      state.trainingOutcome === "failure" ? "精神耗盡，這場會比較難打" : "今天的訓練完成了";
     updateOpponentIntent();
     renderEnergy();
     renderHand();
@@ -907,8 +921,8 @@
     const riskDamage = getRiskDamage(pendingRisk);
     const totalDamage = intent.damage + riskDamage;
     refs.opponentIntentName.textContent = intent.name;
-    refs.opponentIntentText.textContent =
-      `精神 -${totalDamage}（攻擊 ${intent.damage}＋事故 ${riskDamage}）・${intent.targetName}負荷 +${intent.strain}${state.combo.length ? "・含斷鏈風險 +8" : ""}`;
+    refs.opponentIntentText.textContent = `精神 -${totalDamage}・${intent.targetName}負荷 +${intent.strain}`;
+    refs.opponentIntentText.title = `攻擊 ${intent.damage}＋事故 ${riskDamage}${state.combo.length ? "（套餐沒吃完就結束回合，風險 +8）" : ""}`;
   }
 
   function renderHand() {
@@ -944,12 +958,10 @@
           </span>
           <span class="kc-cost" aria-hidden="true">${card.cost}</span>
           <span class="kc-title"><h3>${card.name}</h3></span>
-          <span class="kc-target">給 ${targetLabel(card.targets)}｜${card.conditionText}</span>
           <div class="kc-tags">
-            ${card.tags.map(tag => `<span class="${tag.kind || ""}">${tag.text}</span>`).join("")}
+            ${faceTags(card).map(tag => `<span class="${tag.kind || ""}">${tag.text}</span>`).join("")}
           </div>
-          ${card.spiritShout ? `<small class="kc-shout">${card.spiritShout.text}</small>` : ""}
-          <span class="kc-foot"><b>${card.recipeRole}</b><i>訓練 +${card.training}</i><em>風險 ${card.risk}</em></span>
+          <span class="kc-foot"><b>${card.recipeRole}</b><i>${targetLabel(card.targets)}</i></span>
           ${lockReason ? `<span class="card-lock-reason">${lockReason}</span>` : ""}
         </button>
       `;
@@ -965,13 +977,19 @@
       });
       button.addEventListener("mouseenter", () => previewCard(button.dataset.cardId));
       button.addEventListener("mouseleave", () => clearPreview(button.dataset.cardId));
-      button.addEventListener("dragstart", event => startCardDrag(event, button));
-      button.addEventListener("dragend", () => endCardDrag(button));
+      // 只留一條拖曳路徑（pointer）；瀏覽器原生拖曳一律擋掉，不然會搶走 pointer 事件、只剩瀏覽器自己的殘影
+      button.addEventListener("dragstart", event => event.preventDefault());
       button.addEventListener("pointerdown", event => beginPointerCardDrag(event, button));
       button.addEventListener("pointermove", event => movePointerCardDrag(event, button));
       button.addEventListener("pointerup", event => finishPointerCardDrag(event, button));
       button.addEventListener("pointercancel", () => cancelPointerCardDrag());
     });
+  }
+
+  // 卡面只放最重要的兩個效果（屬性優先，再來是加成）；扣分、負荷、訓練量、風險、喊話都收到左邊的說明欄
+  function faceTags(card) {
+    const good = card.tags.filter(tag => tag.kind !== "bad");
+    return [...good.filter(tag => tag.kind === "element"), ...good.filter(tag => tag.kind !== "element")].slice(0, 2);
   }
 
   function beginPointerCardDrag(event, button) {
@@ -1009,17 +1027,40 @@
       button.classList.add("dragging");
       refs.trainingHero.classList.add("drag-target-active");
       const card = CARD_BY_ID[drag.cardId];
-      const ghost = document.createElement("div");
-      ghost.className = "pointer-card-ghost";
-      ghost.innerHTML = `<small>${card.cost} ENERGY</small><strong>${card.name}</strong><span>放到發亮部位</span>`;
-      document.body.append(ghost);
+      // 拖的就是那張牌本身（縮小一點跟著游標），不是一塊文字
+      const box = button.getBoundingClientRect();
+      const ghost = button.cloneNode(true);
+      ghost.removeAttribute("data-card-id");
+      ghost.className = "menu-card card-drag-ghost";
+      ghost.style.width = `${box.width}px`;
+      ghost.style.height = `${box.height}px`;
+      refs.hand.append(ghost);
       drag.ghost = ghost;
       updateTargetHighlights();
+      updateSelectionPanel();
       sayHero(card.prompt);
     }
 
     drag.ghost.style.left = `${event.clientX}px`;
     drag.ghost.style.top = `${event.clientY}px`;
+    // 游標在英雄附近時，最近的可用部位先亮起來：放手就是給它
+    const near = nearestValidZone(event.clientX, event.clientY, CARD_BY_ID[drag.cardId]);
+    $$(".drop-zone", refs.hero3DTargets).forEach(zone => zone.classList.toggle("drop-hover", zone === near));
+  }
+
+  // 放手的位置對應到哪個部位：直接壓在可用區塊上就用它；否則只要在英雄檢視區裡，就給最近的可用部位
+  function nearestValidZone(x, y, card) {
+    if (!card) return null;
+    const valid = getValidTargets(card);
+    const zones = $$(".drop-zone", refs.hero3DTargets).filter(zone => valid.includes(zone.dataset.part));
+    if (!zones.length) return null;
+    // 只認英雄那一格：放回手牌區、放到兩邊欄位都算「不出了」
+    const area = $("#hero3DPreview").getBoundingClientRect();
+    if (x < area.left || x > area.right || y < area.top || y > area.bottom) return null;
+    const inside = zones.find(zone => { const box = zone.getBoundingClientRect(); return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom; });
+    if (inside) return inside;
+    const distance = zone => { const box = zone.getBoundingClientRect(); return Math.hypot(x - (box.left + box.width / 2), y - (box.top + box.height / 2)); };
+    return zones.sort((a, b) => distance(a) - distance(b))[0];
   }
 
   function finishPointerCardDrag(event, button) {
@@ -1032,19 +1073,18 @@
 
     event.preventDefault();
     state.suppressClickCardId = drag.cardId;
-    const target = document.elementFromPoint(event.clientX, event.clientY);
-    const partElement = target?.closest?.(".hm-part");
-    const partId = partElement?.dataset.part;
     const card = CARD_BY_ID[drag.cardId];
-    const valid = card && partId && getValidTargets(card).includes(partId);
+    const partElement = nearestValidZone(event.clientX, event.clientY, card);
+    const partId = partElement?.dataset.part;
 
     cleanupPointerCardDrag(button);
-    if (valid) {
+    if (partId) {
       state.selectedCardId = card.id;
       void chooseTarget(partId, partElement);
     } else {
-      sayHero("這裡不是可訓練部位，卡牌退回手上。");
+      sayHero("拖到英雄身上才算出牌，牌先放回手上。");
       updateTargetHighlights();
+      updateSelectionPanel();
     }
   }
 
@@ -1057,6 +1097,7 @@
   function cleanupPointerCardDrag(button) {
     const drag = state.pointerDrag;
     drag?.ghost?.remove();
+    $$(".drop-zone", refs.hero3DTargets).forEach(zone => zone.classList.remove("drop-hover"));
     button?.classList.remove("dragging");
     refs.trainingHero.classList.remove("drag-target-active");
     state.pointerDrag = null;
@@ -1126,27 +1167,48 @@
   }
 
   function updateSelectionPanel() {
-    const card = state.selectedCardId ? CARD_BY_ID[state.selectedCardId] : null;
-    refs.cancelSelectionButton.hidden = !card;
+    // 說明欄：滑過、選起來、拖著的那張牌都會顯示完整內容；卡面上只留兩個重點
+    const cardId = state.selectedCardId || state.draggingCardId || state.previewCardId;
+    const card = cardId ? CARD_BY_ID[cardId] : null;
+    refs.cancelSelectionButton.hidden = !state.selectedCardId;
+    $(".ux-detail").classList.toggle("empty", !card);
     if (!card) {
-      refs.selectionEyebrow.textContent = "等待你的指示";
-      refs.selectionTitle.textContent = "拖曳一張菜單";
-      refs.selectionDescription.textContent = "像爐石一樣經營手牌：打出後不補牌、回合末保留，下一回合只抽 1 張。";
-      refs.selectedEffects.innerHTML =
-        "<span>起手 5 張</span><span>手牌上限 10</span><span>能量 3 → 4 → 5</span><span>空牌庫會疲勞</span>";
-      refs.targetInstruction.innerHTML = "<b>DRAG</b><span>把卡牌拖到英雄部位</span>";
-      return;
+      refs.selectionEyebrow.textContent = "";
+      refs.selectionTitle.textContent = "這張牌";
+      refs.selectionDescription.textContent = "滑鼠移到牌上，這裡會顯示完整效果。";
+      refs.selectedEffects.innerHTML = "";
+    } else {
+      refs.selectionEyebrow.textContent = `${card.cost} 能量・${card.group}・${card.recipeRole}`;
+      refs.selectionTitle.textContent = card.name;
+      const valid = getValidTargets(card);
+      refs.selectionDescription.textContent = valid.length ? `可以用在：${targetLabel(valid)}` : `現在不能用：${card.conditionText}`;
+      refs.selectedEffects.innerHTML = [
+        ...card.tags.map(tag => `<span class="${tag.kind === "bad" ? "negative" : ""}">${tag.text}</span>`),
+        `<span>訓練進度 +${card.training}</span>`,
+        `<span class="negative">事故風險 +${card.risk}</span>`,
+        ...(card.spiritShout ? [`<span>${card.spiritShout.text}</span>`] : [])
+      ].join("");
     }
+    updateHint();
+  }
 
-    refs.selectionEyebrow.textContent =
-      `${card.cost} 能量｜訓練 ${card.training}｜風險 ${card.risk}｜套餐 ${card.recipeRole}`;
-    refs.selectionTitle.textContent = card.name;
-    refs.selectionDescription.textContent = `可以投資：${targetLabel(getValidTargets(card))}。拖到發亮部位，或點擊部位確認。`;
-    refs.selectedEffects.innerHTML = [
-      ...card.tags.map(tag => `<span class="${tag.kind === "bad" ? "negative" : ""}">${tag.text}</span>`),
-      `<span>${card.spiritShout?.text || "精神喊話：—"}</span>`
-    ].join("");
-    refs.targetInstruction.innerHTML = `<b>DROP</b><span>把「${card.name}」放到發亮部位</span>`;
+  // 下一步提示：一次只講一件事
+  function updateHint() {
+    const hint = $("#uxHint");
+    if (!hint) return;
+    const cardId = state.selectedCardId || state.draggingCardId;
+    const card = cardId ? CARD_BY_ID[cardId] : null;
+    const playable = state.hand.some(id => !getCardLockReason(CARD_BY_ID[id]));
+    const text = state.pendingEvent ? "先決定下面的事件要怎麼處理"
+      : state.trainingResolved ? "今天練完了，按右邊的「出戰」"
+      : state.turnState !== "player" ? "對手行動中…"
+      : card ? `把「${card.name}」放到發亮的部位`
+      : !playable ? "沒有能出的牌了，按右邊的「結束回合」"
+      : state.studyDay ? "閉關研究中：今天出的牌全部變成頭腦"
+      : state.playedCount === 0 && state.day === 1 ? "把下面的牌拖到英雄身上（也可以先點牌、再點部位）"
+      : "繼續出牌，或按「結束回合」";
+    hint.textContent = text;
+    hint.classList.toggle("act", Boolean(card) || state.trainingResolved || !playable);
   }
 
   function updateTargetHighlights() {
@@ -1154,6 +1216,7 @@
     const card = cardId ? CARD_BY_ID[cardId] : null;
     const validTargets = card && !getCardLockReason(card) ? getValidTargets(card) : [];
 
+    refs.hero3DTargets.classList.toggle("targeting", validTargets.length > 0);
     $$(".hm-part", refs.trainingZone).forEach(partElement => {
       const isTargeting = Boolean(card);
       const isValid = validTargets.includes(partElement.dataset.part);
@@ -1669,6 +1732,7 @@
     battle.victory = victory;
     state.wins += victory ? 1 : 0;
     state.losses += victory ? 0 : 1;
+    addLog(`實戰 對 ${battle.enemy.name}：${victory ? "勝利" : "落敗"}`);
     state.bestWins = Math.max(state.bestWins, state.wins);
     battlePreview?.finish(victory);
     meta?.sfx(victory ? "win" : "lose");
@@ -1793,6 +1857,9 @@
   function chooseEvent(choiceId) {
     if (!state.pendingEvent) return;
     const archetypeBefore = rules.getArchetype(state.parts)?.id ?? null;
+    const eventInfo = rules.EVENTS?.[state.pendingEvent];
+    const choiceInfo = eventInfo?.choices?.find?.(choice => choice.id === choiceId);
+    addLog(`事件「${eventInfo?.title ?? state.pendingEvent}」：${choiceInfo?.label ?? choiceId}`);
     const result = rules.resolveEvent(state.parts, state.pendingEvent, choiceId);
     state.studyDay = result.studyDay;
     state.pendingEvent = null;

@@ -2,13 +2,14 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=1280, viewport-fit=cover">
   <meta name="theme-color" content="#11172a">
   <title>英雄製造所 — 十日英雄養成</title>
   <link rel="stylesheet" href="hero-maker-gameplay.css">
   <link rel="stylesheet" href="hero-maker-steam.css">
   <link rel="stylesheet" href="hero-maker-arena.css">
   <link rel="stylesheet" href="hero-maker-comic.css">
+  <link rel="stylesheet" href="hero-maker-ux.css">
   <script type="importmap">
     { "imports": { "three": "./assets/vendor/three-r160/three.module.min.js" } }
   </script>
@@ -29,10 +30,10 @@
         </div>
 
         <div class="top-run-status">
-          <strong>DAY <b id="dayNumber">1</b> / 10</strong>
-          <strong>LOAD: <b id="loadNumber">0</b> / 100</strong>
-          <strong>SPIRIT: <b id="moraleNumber">30</b> / 30</strong>
-          <strong>HERO: <b id="heroBuildLabel">普通見習英雄</b></strong>
+          <strong>第 <b id="dayNumber">1</b> / 10 天</strong>
+          <b id="loadNumber" hidden>0</b>
+          <strong>精神 <b id="moraleNumber">30</b> / 30</strong>
+          <strong><b id="heroBuildLabel">普通見習英雄</b></strong>
           <span id="runRecord">第 1 輪 · 0 勝 0 敗</span>
           <span id="saveStatus" role="status">正在讀取進度</span>
         </div>
@@ -49,82 +50,30 @@
       </nav>
 
       <section class="training-screen comic-training-screen" id="trainingScreen">
-        <div class="training-room comic-lab">
-          <div class="room-wall comic-lab-wall" aria-hidden="true">
-            <i class="lab-pipe pipe-left"></i>
-            <i class="lab-pipe pipe-right"></i>
-            <i class="lab-screen screen-left"></i>
-            <i class="lab-screen screen-right"></i>
-            <i class="lab-tank-ring ring-one"></i>
-            <i class="lab-tank-ring ring-two"></i>
-            <i class="lab-ceiling-light"></i>
-            <i class="lab-beam"></i>
-            <i class="lab-bubble bubble-one"></i>
-            <i class="lab-bubble bubble-two"></i>
-            <i class="lab-bubble bubble-three"></i>
-          </div>
-
-          <aside class="assistant-clipboard hero-status-panel">
-            <div class="clipboard-clip">STATUS</div>
-
-            <div class="status-summary">
-              <small>TYPE</small>
-              <strong id="heroTypeLabel">尚未形成流派</strong>
-              <small>STATS</small>
-              <div class="status-grid">
-                <span>STR <b id="statusStrength">0</b></span>
-                <span>SPD <b id="statusSpeed">0</b></span>
-                <span>DEF <b id="statusDefense">0</b></span>
-                <span>SPL <b id="statusSpecial">0</b></span>
-              </div>
-              <small>BODY PARTS</small>
-              <div class="body-parts-summary" id="bodyPartsSummary">
-                <span>HEAD　Normal</span>
-                <span>ARMS　Normal</span>
-                <span>TORSO　Normal</span>
-                <span>BUTT　Normal</span>
-                <span>LEGS　Normal</span>
-              </div>
+        <div class="training-room comic-lab ux-room">
+          <!-- 2026-12-07 UX 重作：每個資訊只出現一次、全部中文、裝飾拿掉；左＝英雄與這張牌，中＝英雄，右＝今天的狀態與按鈕 -->
+          <aside class="assistant-clipboard hero-status-panel ux-panel ux-left">
+            <div class="clipboard-clip">英雄</div>
+            <div class="status-grid ux-stats">
+              <span>力量 <b id="statusStrength">0</b></span>
+              <span>速度 <b id="statusSpeed">0</b></span>
+              <span>防禦 <b id="statusDefense">0</b></span>
             </div>
-
-            <div class="selected-card-peek">
-              <small id="selectionEyebrow">等待你的指示</small>
-              <h2 id="selectionTitle">拖曳一張菜單</h2>
-              <p id="selectionDescription">選一張卡，再點英雄部位。負荷達到 100 後出戰，每場結束回到下一天。</p>
-              <div class="selected-effects" id="selectedEffects">
-                <span>起手 5 張</span>
-                <span>能量 3 → 4 → 5</span>
-              </div>
+            <h3 class="ux-sub">快長出來的</h3>
+            <div class="body-parts-summary" id="bodyPartsSummary" hidden></div>
+            <div class="selected-card-peek ux-detail">
+              <small id="selectionEyebrow"></small>
+              <h2 id="selectionTitle">選一張牌</h2>
+              <p id="selectionDescription"></p>
+              <div class="selected-effects" id="selectedEffects"></div>
               <button class="cancel-selection" id="cancelSelectionButton" type="button" hidden>取消選牌</button>
             </div>
           </aside>
 
           <section class="hero-training-zone" id="trainingZone" aria-label="可投資部位的英雄">
             <div class="turn-banner" id="turnBanner" hidden aria-live="assertive">
-              <strong id="turnBannerTitle">YOUR TURN</strong>
+              <strong id="turnBannerTitle">你的回合</strong>
               <span id="turnBannerDetail">抽 1 張牌・能量回滿</span>
-            </div>
-
-            <div class="target-instruction" id="targetInstruction">
-              <b>DRAG</b>
-              <span>把卡牌拖到英雄部位</span>
-            </div>
-
-            <div class="hero-speech" id="heroSpeech" aria-live="polite">
-              助手，今天不要再拿奇怪的東西給我吃了。
-            </div>
-
-            <div class="hero-pod" aria-hidden="true">
-              <i class="pod-top"></i>
-              <i class="pod-glow"></i>
-              <i class="pod-platform"></i>
-            </div>
-
-            <div class="training-opponent" id="trainingOpponent" aria-label="訓練對手 DR. GLOOP">
-              <i class="gloop-eye eye-left"></i>
-              <i class="gloop-eye eye-right"></i>
-              <b>DR. GLOOP</b>
-              <small id="opponentActionLabel">正在觀察你的菜單</small>
             </div>
 
             <div class="hero-art training-hero" id="trainingHero"></div>
@@ -139,86 +88,78 @@
                 <button id="hero3DBaseline" type="button" aria-pressed="false">對照初始</button>
                 <span class="hero-3d-view-state" id="hero3DViewState" aria-live="polite">目前體型</span>
               </div>
-              <div class="hero-3d-targets" id="hero3DTargets" role="group" aria-label="點選部位，或拖曳卡牌到部位"></div>
               <div class="hero-3d-viewport" id="hero3DViewport" role="img" aria-label="3D 英雄，拖曳可旋轉"></div>
+              <!-- 落點：拿著牌的時候才出現，蓋在英雄身上的五個區塊；標籤放在區塊邊角，不蓋臉 -->
+              <div class="drop-zones" id="hero3DTargets" role="group" aria-label="把卡牌放到部位"></div>
+              <div class="hero-speech" id="heroSpeech" aria-live="polite"></div>
+              <!-- 下一步提示：一次只講一件事，放在檢視區下緣 -->
+              <div class="ux-hint" id="uxHint" role="status"></div>
             </div>
 
-            <div class="combo-readout" id="comboReadout">
-              <small>MEAL COMBO</small>
-              <strong id="comboName">等待前菜</strong>
-              <span id="comboMultiplier">×1.0</span>
-            </div>
           </section>
 
-          <aside class="energy-board phase-shop-panel">
-            <div class="phase-panel-title">PHASE</div>
-            <div class="training-phase-box">
-              <small>TRAINING DAY</small>
-              <strong><b id="phaseTrainingNumber">1</b> / 10</strong>
-              <span>ASSISTANT ROUND <b id="assistantTurnNumber">1</b></span>
-            </div>
-
-            <div class="next-enemy" id="opponentIntentPanel">
-              <small>OPPONENT INTENT</small>
-              <strong id="opponentIntentName">壓力測試</strong>
-              <span id="opponentIntentText">回合結束：精神 -3</span>
-            </div>
+          <aside class="energy-board phase-shop-panel ux-panel ux-right">
+            <div class="phase-panel-title">今天</div>
 
             <div class="energy-heading">
-              <span>ASSISTANT ENERGY</span>
+              <span>能量</span>
               <strong><b id="energyNumber">3</b> / <b id="energyMaxNumber">3</b></strong>
             </div>
             <div class="energy-pips" id="energyPips" aria-label="剩餘能量"></div>
 
-            <h2 class="shop-title">養成目標</h2>
-            <div class="shop-item training-tip">
-              <span class="shop-icon">1</span>
-              <span><b>前菜 → 主菜 → 收尾</b><small>完整套餐的收尾訓練 ×1.75</small></span>
-            </div>
-            <div class="shop-item training-tip">
-              <span class="shop-icon">2</span>
-              <span><b>負荷達到 100 就能出戰</b><small>精神耗盡會帶傷出戰，勝敗都能繼續</small></span>
+            <div class="load-risk-axis ux-load" aria-label="訓練進度與事故風險">
+              <div class="load-axis-label"><span>訓練進度</span><b><span id="loadAxisNumber">0</span> / 100</b></div>
+              <div class="collision-track">
+                <i class="load-fill" id="loadFill"></i>
+                <i class="risk-fill" id="riskFill"></i>
+              </div>
+              <small class="ux-load-note">滿 100 就出戰｜<span id="riskNumber">事故風險 0</span></small>
             </div>
 
-            <div class="deck-status">
-              <div><small>牌庫</small><b id="deckCount">0</b></div>
-              <div><small>墓地</small><b id="discardCount">0</b></div>
-              <div><small>疲勞</small><b id="playedCount">0</b></div>
+            <div class="combo-readout ux-combo" id="comboReadout">
+              <small>套餐</small>
+              <strong id="comboName">等待前菜</strong>
+              <span id="comboMultiplier">×1.0</span>
+            </div>
+
+            <div class="next-enemy ux-intent" id="opponentIntentPanel">
+              <small>回合結束時</small>
+              <strong id="opponentIntentName">壓力測試</strong>
+              <span id="opponentIntentText">精神 -3</span>
             </div>
 
             <button class="refresh-hand-button" id="refreshHandButton" type="button">
-              <span>MULLIGAN</span>
-              <small>出牌前免費換整手</small>
+              <span>換一手牌</span>
+              <small>出牌前可以免費換一次</small>
             </button>
 
             <button class="start-battle-button end-turn-button" id="endTurnButton" type="button">
-              <span>FINISH TURN</span>
-              <small>結束助手回合 →</small>
+              <span>結束回合</span>
+              <small></small>
             </button>
 
             <button class="start-battle-button enter-battle-button" id="startBattleButton" type="button" hidden>
-              <span>ENTER BATTLE</span>
-              <small>完成訓練，進入實戰 →</small>
+              <span>出戰</span>
+              <small></small>
             </button>
           </aside>
 
-          <div class="load-risk-axis" aria-label="訓練負荷與事故風險">
-            <div class="load-axis-label"><span>TRAINING LOAD</span><b><span id="loadAxisNumber">0</span> / 100</b></div>
-            <div class="collision-track">
-              <i class="load-fill" id="loadFill"></i>
-              <i class="risk-fill" id="riskFill"></i>
-              <span id="riskNumber">0 RISK</span>
-            </div>
+          <!-- 程式還在讀寫、但畫面上不再顯示的舊欄位 -->
+          <div id="legacyRefs" hidden>
+            <strong id="heroTypeLabel"></strong>
+            <b id="statusSpecial">0</b>
+            <div class="target-instruction" id="targetInstruction"></div>
+            <div class="training-opponent" id="trainingOpponent"><small id="opponentActionLabel"></small></div>
+            <b id="phaseTrainingNumber">1</b>
+            <b id="assistantTurnNumber">1</b>
+            <b id="deckCount">0</b>
+            <b id="discardCount">0</b>
+            <b id="playedCount">0</b>
+            <span id="handCountLabel"></span>
           </div>
-
-          <div class="room-floor" aria-hidden="true"></div>
         </div>
 
         <section class="hand-dock comic-hand-dock">
-          <div class="hand-heading">
-            <span id="handCountLabel">YOUR HAND · 5 / 10</span>
-            <small>未使用手牌會保留｜每回合開始抽 1 張</small>
-          </div>
           <div class="hand" id="hand" aria-label="直式手牌"></div>
           <!-- 中途事件：蓋在手牌區上（檢視區下緣），不蓋英雄的臉；選完才能出牌 -->
           <div class="event-panel" id="eventPanel" role="dialog" aria-labelledby="eventTitle" hidden>
