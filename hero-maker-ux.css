@@ -1,150 +1,193 @@
-/* 2026-12-07 UX 重作（業主：卡牌不好拖、畫面太花、沒有提示、卡牌字太多）
-   沿用 hero-maker-comic.css 的紅黃鈷藍漫畫風，只做減法：每個資訊出現一次、裝飾拿掉、落點變大。
-   這份最後載入，蓋掉前面幾份的養成畫面版面。 */
+/* 養成畫面的版面與動態（最後載入，蓋掉前面幾份的養成畫面樣式）
+   2026-12-07 UX 重作 → 2026-12-08 再簡化：兩側欄位拆掉，只剩英雄那一格＋角落的小元件＋手牌。
+   操作與動態照卡牌遊戲的通用手法：滑過放大、拖出手牌區變瞄準箭頭、出牌飛出、數字往上飄、抽牌飛入。
+   美術沿用 hero-maker-comic.css 的紅黃鈷藍漫畫風。 */
 
-/* ── 版面：左＝英雄與這張牌，中＝英雄，右＝今天 ── */
+/* ── 版面 ── */
 .game-frame .ux-room::before, .game-frame .ux-room::after { display: none !important; }
-.game-frame .ux-room { background: #f3ead6 !important; }
-.game-frame .ux-panel {
-  position: absolute !important; top: 2.5% !important; bottom: 3% !important; width: 19.5% !important; height: auto !important;
-  transform: none !important; display: flex !important; flex-direction: column; gap: .7cqw;
-  padding: 2.2cqw 1cqw 1cqw !important; overflow: hidden; box-sizing: border-box;
-}
-.game-frame .ux-left { left: 1.2% !important; right: auto !important; }
-.game-frame .ux-right { right: 1.2% !important; left: auto !important; }
-.game-frame .ux-room .hero-training-zone { left: 21.5% !important; right: 21.5% !important; top: 0 !important; bottom: 0 !important; }
-.game-frame .ux-room .hero-3d-preview { inset: 2.5% 0 3% 0 !important; }
-.game-frame .ux-room .hero-3d-viewport { position: absolute; inset: 0; }
-.game-frame .ux-room .hero-3d-toolbar { position: absolute; top: .5cqw; right: .5cqw; left: auto; z-index: 6; background: none !important; padding: 0; gap: .3cqw; opacity: .55; }
+.game-frame .ux-room { background: none !important; }
+.game-frame .ux-panel { display: contents !important; }
+.game-frame .ux-panel :is(.clipboard-clip, .phase-panel-title), .game-frame .ux-sub, .game-frame #bodyPartsSummary, .game-frame .energy-pips,
+.game-frame .hero-3d-toggle, .game-frame .hero-3d-view-state, .game-frame .cancel-selection, .game-frame .comic-hand-dock .hand-heading { display: none !important; }
+.game-frame .ux-room [hidden] { display: none !important; }
+.game-frame .ux-room .hero-training-zone { left: 1.2% !important; right: 1.2% !important; top: 0 !important; bottom: 0 !important; }
+.game-frame .ux-room .hero-3d-preview { inset: 2.5% 0 41.5% 0 !important; }
+.game-frame .ux-room .hero-3d-viewport { position: absolute; inset: 0; background: radial-gradient(circle at 50% 52%, #fffbe0 0 15.5cqw, transparent 15.7cqw), #ffd23f !important; }
+.game-frame .ux-room .hero-3d-viewport::after { opacity: .16; }
+.game-frame .ux-room .hero-3d-toolbar { position: absolute; left: .6cqw; bottom: .6cqw; top: auto; right: auto; z-index: 6; background: none !important; padding: 0; gap: .3cqw; opacity: .5; }
 .game-frame .ux-room .hero-3d-toolbar:hover { opacity: 1; }
 .game-frame .ux-room .hero-3d-toolbar button { font-size: max(10px, .72cqw); padding: .2cqw .5cqw; }
-.game-frame .ux-room .hero-3d-view-state { display: none; }
-.game-frame .ux-room .hero-3d-toggle { display: none; }
 
-/* ── 左欄 ── */
-.ux-stats { display: grid !important; grid-template-columns: repeat(3, 1fr); gap: .4cqw; }
-.ux-stats span { display: grid; justify-items: center; font: 700 max(11px, .8cqw)/1.2 "Hero Gothic", sans-serif; }
-.ux-stats b { font: 900 max(16px, 1.5cqw)/1.1 "Hero Gothic", sans-serif; }
-.ux-sub { margin: .3cqw 0 0; font: 900 max(11px, .85cqw)/1.2 "Hero Gothic", sans-serif; letter-spacing: .08em; opacity: .7; }
-.ux-left .growth-hints { display: grid; gap: .45cqw; }
-.ux-left .growth-hint small { display: block; font-size: max(10px, .7cqw); line-height: 1.3; opacity: .75; }
-.ux-detail { margin-top: auto; border-top: .2cqw solid var(--ink, #14110f); padding-top: .7cqw; min-height: 36%; display: flex; flex-direction: column; gap: .35cqw; }
-.ux-detail.empty { opacity: .55; }
-.ux-detail small { font: 700 max(10px, .74cqw)/1.2 "Hero Gothic", sans-serif; }
-.ux-detail h2 { margin: 0; font: 900 max(15px, 1.3cqw)/1.15 "Hero Gothic", sans-serif; }
-.ux-detail p { margin: 0; font: 500 max(11px, .82cqw)/1.35 "Hero Gothic", sans-serif; }
-.ux-detail .selected-effects { display: flex; flex-wrap: wrap; gap: .25cqw; }
-.ux-detail .selected-effects span { font: 700 max(10px, .74cqw)/1.3 "Hero Gothic", sans-serif; padding: .12cqw .4cqw; border: .1cqw solid var(--ink, #14110f); background: #fff; color: var(--ink, #14110f); }
-.ux-detail .selected-effects span.negative { background: var(--ink, #14110f); color: #ff8f86; }
-.ux-detail .cancel-selection { margin-top: auto; }
-
-/* ── 右欄：原本浮在畫面上的負荷條、套餐，收進來排成一欄 ── */
-.game-frame .ux-right .load-risk-axis, .game-frame .ux-right .combo-readout, .game-frame .ux-right .next-enemy {
-  position: static !important; inset: auto !important; width: auto !important; height: auto !important; transform: none !important;
-  margin: 0 !important; padding: .5cqw .6cqw !important; box-shadow: none !important;
-  background: #fff !important; border: .16cqw solid var(--ink, #14110f) !important; border-radius: 0 !important; color: var(--ink, #14110f) !important;
+/* 角落的小元件：白底黑框，一律壓在英雄那一格的邊角 */
+.game-frame .ux-room :is(.ux-stats, .growth-hints, .ux-load, .ux-combo, .ux-intent) {
+  position: absolute !important; z-index: 20; transform: none !important; margin: 0 !important; box-sizing: border-box; height: auto !important;
+  background: #fff !important; border: .18cqw solid var(--ink, #14110f) !important; border-radius: 0 !important; box-shadow: .22cqw .26cqw 0 var(--ink, #14110f) !important;
+  color: var(--ink, #14110f) !important; padding: .45cqw .7cqw !important;
 }
-.ux-right .load-axis-label { display: flex; justify-content: space-between; font: 900 max(11px, .82cqw)/1.2 "Hero Gothic", sans-serif; color: inherit !important; }
-.ux-right .collision-track { position: relative; height: .9cqw; margin: .35cqw 0 .25cqw; background: #e6dcc6; border: .12cqw solid var(--ink, #14110f); overflow: hidden; }
-.ux-right .collision-track i { position: absolute; top: 0; bottom: 0; }
-.ux-right .load-fill { left: 0; background: var(--cobalt, #1f4fd8); }
-.ux-right .risk-fill { right: 0; background: var(--pow-red, #e23b2e); }
-.ux-load-note { font: 600 max(10px, .72cqw)/1.2 "Hero Gothic", sans-serif; }
-.ux-right .ux-combo { display: grid !important; grid-template-columns: auto 1fr auto; align-items: baseline; gap: .5cqw; }
-.ux-right .ux-combo small, .ux-right .ux-intent small { font: 700 max(10px, .72cqw)/1.2 "Hero Gothic", sans-serif; opacity: .7; color: inherit !important; }
-.ux-right .ux-combo strong, .ux-right .ux-intent strong { font: 900 max(12px, .9cqw)/1.2 "Hero Gothic", sans-serif; color: inherit !important; }
-.ux-right .ux-combo span { font: 900 max(12px, .95cqw)/1 "Hero Gothic", sans-serif; color: var(--pow-red, #e23b2e) !important; }
-.ux-right .ux-intent { display: grid !important; gap: .15cqw; }
-.ux-right .ux-intent span { font: 600 max(11px, .8cqw)/1.25 "Hero Gothic", sans-serif; color: inherit !important; }
-.ux-right .refresh-hand-button { margin-top: auto; }
-.ux-right .refresh-hand-button:disabled { display: none; }
-.ux-right .start-battle-button { min-height: 4.2cqw; }
-.ux-right .start-battle-button small:empty { display: none; }
+.game-frame .ux-room :is(.ux-stats, .growth-hints, .ux-load, .ux-combo, .ux-intent) :is(span, b, small, strong) { color: var(--ink, #14110f) !important; -webkit-text-stroke: 0 !important; text-shadow: none !important; letter-spacing: 0 !important; position: static !important; transform: none !important; }
 
-/* ── 英雄講話與下一步提示：都在檢視區下緣，不蓋臉 ── */
+.game-frame .ux-room .ux-stats { left: 3%; top: 5%; width: 15cqw !important; display: grid !important; grid-template-columns: repeat(3, 1fr); gap: .3cqw; }
+.ux-stats span { display: grid; justify-items: center; font: 700 max(11px, .8cqw)/1.2 "Hero Gothic", sans-serif !important; }
+.ux-stats b { font: 900 max(16px, 1.5cqw)/1.1 "Hero Gothic", sans-serif !important; }
+.game-frame .ux-room .growth-hints { left: 3%; top: 15%; width: 15cqw !important; display: grid; gap: .4cqw; }
+.game-frame .ux-room .growth-hints:empty { display: none !important; }
+.growth-hint span { display: block; font: 900 max(11px, .82cqw)/1.25 "Hero Gothic", sans-serif !important; }
+.growth-hint small { display: none; }
+.growth-hint i { display: block; height: .5cqw; margin-top: .2cqw; background: linear-gradient(90deg, var(--hero-red, #e23b2e) var(--fill, 0%), #e6dcc6 var(--fill, 0%)); border: .1cqw solid var(--ink, #14110f); }
+
+.game-frame .ux-room .ux-load { left: 34% !important; right: 34% !important; top: 4.6%; width: auto !important; display: block !important; }
+.ux-load .load-axis-label { display: flex !important; justify-content: space-between; font: 900 max(11px, .82cqw)/1.2 "Hero Gothic", sans-serif; }
+.ux-load .load-axis-label :is(span, b) { font: 900 max(11px, .82cqw)/1.2 "Hero Gothic", sans-serif !important; }
+.game-frame .ux-load .collision-track { display: block !important; position: relative !important; width: auto !important; height: .9cqw; margin: .3cqw 0 .2cqw; background: #e6dcc6; border: .12cqw solid var(--ink, #14110f); overflow: hidden; }
+.game-frame .ux-load .collision-track i { position: absolute !important; top: 0; bottom: 0; transition: width .35s cubic-bezier(.2, .8, .25, 1); }
+.ux-load .load-fill { left: 0; background: var(--cobalt, #1f4fd8); }
+.ux-load .risk-fill { right: 0; background: var(--hero-red, #e23b2e); }
+.ux-load-note { display: block; font: 600 max(10px, .72cqw)/1.2 "Hero Gothic", sans-serif !important; }
+
+.game-frame .ux-room .ux-intent { right: 3%; top: 5%; width: 15cqw !important; display: grid !important; gap: .1cqw; text-align: left; }
+.game-frame .ux-room .ux-combo { right: 3%; top: 17.5%; width: 15cqw !important; display: grid !important; grid-template-columns: auto 1fr auto; align-items: baseline; gap: .5cqw; }
+.ux-combo small, .ux-intent small { font: 700 max(10px, .72cqw)/1.2 "Hero Gothic", sans-serif !important; opacity: .7; }
+.ux-combo strong, .ux-intent strong { font: 900 max(12px, .9cqw)/1.2 "Hero Gothic", sans-serif !important; text-align: left; }
+.ux-intent span { font: 600 max(11px, .8cqw)/1.25 "Hero Gothic", sans-serif !important; }
+.game-frame .ux-room .ux-combo #comboMultiplier { font: 900 max(12px, .95cqw)/1 "Hero Gothic", sans-serif !important; color: var(--hero-red, #e23b2e) !important; }
+
+/* 能量：手牌左邊一顆圓球；牌庫在它下面，用過的牌在右下角 */
+.game-frame .ux-room .energy-heading {
+  position: absolute !important; z-index: 20; left: 4.2%; bottom: 20%; width: 7cqw; height: 7cqw; margin: 0 !important; display: grid !important; place-items: center; align-content: center;
+  background: var(--pow-yellow, #ffd23f); border: .3cqw solid var(--ink, #14110f); border-radius: 50%; box-shadow: .3cqw .34cqw 0 var(--ink, #14110f);
+}
+.game-frame .ux-room .energy-heading span { order: 2; font: 900 max(10px, .78cqw)/1 "Hero Gothic", sans-serif !important; color: var(--ink, #14110f) !important; }
+.game-frame .ux-room .energy-heading strong, .game-frame .ux-room .energy-heading b { font: 400 max(20px, 2.3cqw)/1 "Hero Bangers", sans-serif !important; color: var(--ink, #14110f) !important; }
+.game-frame .ux-room .energy-heading.pulse { animation: orb-pulse .42s cubic-bezier(.2, .9, .3, 1.4); }
+@keyframes orb-pulse { 0% { transform: scale(1); } 35% { transform: scale(1.22); background: #fff; } 100% { transform: scale(1); } }
+.game-frame .ux-room .ux-pile {
+  position: absolute; z-index: 20; bottom: 4.5%; width: 4.4cqw; height: 5.4cqw; display: grid; place-items: center; align-content: center; gap: .1cqw;
+  background: var(--cobalt, #1f4fd8); border: .22cqw solid var(--ink, #14110f); box-shadow: .2cqw .24cqw 0 var(--ink, #14110f), .5cqw .56cqw 0 #0d2a80; color: #fff;
+}
+.game-frame .ux-room .ux-pile b { font: 400 max(16px, 1.7cqw)/1 "Hero Bangers", sans-serif; color: #fff !important; }
+.game-frame .ux-room .ux-pile small { font: 700 max(10px, .7cqw)/1 "Hero Gothic", sans-serif; color: #fff !important; }
+.game-frame .ux-room .ux-draw { left: 5.4%; transform: rotate(-5deg); }
+.game-frame .ux-room .ux-discard { right: 5.4%; transform: rotate(5deg); background: #5a5560; box-shadow: .2cqw .24cqw 0 var(--ink, #14110f); }
+
+/* 右下：結束回合／出戰；換一手牌只在還能換的時候出現 */
+.game-frame .ux-room :is(.end-turn-button, .enter-battle-button, .refresh-hand-button) {
+  position: absolute !important; z-index: 20; right: 2.6% !important; left: auto !important; width: 13.5cqw !important; height: auto !important; margin: 0 !important;
+  transform: none !important; display: grid; justify-items: center; gap: .15cqw; padding: .7cqw .5cqw !important; cursor: pointer;
+}
+.game-frame .ux-room :is(.end-turn-button, .enter-battle-button) { bottom: 19% !important; top: auto !important; }
+.game-frame .ux-room .refresh-hand-button { bottom: 31.5% !important; top: auto !important; padding: .35cqw !important; }
+.game-frame .ux-room .refresh-hand-button:disabled { display: none !important; }
+.game-frame .ux-room :is(.start-battle-button, .refresh-hand-button) span { font: 900 max(15px, 1.4cqw)/1.1 "Hero Gothic", sans-serif !important; }
+.game-frame .ux-room :is(.start-battle-button, .refresh-hand-button) small { font: 600 max(10px, .7cqw)/1.2 "Hero Gothic", sans-serif !important; }
+.game-frame .ux-room .refresh-hand-button span { font-size: max(12px, .95cqw) !important; }
+.game-frame .ux-room .start-battle-button small:empty { display: none; }
+.game-frame .ux-room .start-battle-button:not(:disabled):hover { filter: brightness(1.08); translate: 0 -.15cqw; }
+/* 該按它的時候：按鈕自己跳，左邊一個箭頭指過來 */
+.game-frame .ux-room .start-battle-button.nudge { animation: nudge-pop .9s ease-in-out infinite; overflow: visible !important; }
+.game-frame .ux-room .start-battle-button.nudge::before {
+  content: ""; position: absolute; left: -3.2cqw; top: 50%; width: 2.2cqw; height: 1.8cqw; background: var(--pow-yellow, #ffd23f);
+  clip-path: polygon(0 28%, 55% 28%, 55% 0, 100% 50%, 55% 100%, 55% 72%, 0 72%); filter: drop-shadow(.14cqw .16cqw 0 var(--ink, #14110f));
+  animation: nudge-arrow .9s ease-in-out infinite;
+}
+@keyframes nudge-pop { 0%, 100% { scale: 1; } 50% { scale: 1.06; } }
+@keyframes nudge-arrow { 0%, 100% { transform: translate(-.5cqw, -50%); } 50% { transform: translate(.3cqw, -50%); } }
+
+/* ── 英雄講話（對話框在頭的右邊）與下一步提示（下緣） ── */
 .game-frame .ux-room .hero-training-zone .hero-speech {
-  position: absolute !important; inset: auto 6% 4.6cqw 6% !important; top: auto !important; width: auto !important; max-width: none !important;
-  transform: none !important; text-align: center; z-index: 7; pointer-events: none;
-  font: 600 max(11px, .85cqw)/1.3 "Hero Gothic", sans-serif !important; padding: .3cqw .8cqw !important;
-  background: rgba(255, 255, 255, .86) !important; border: 0 !important; box-shadow: none !important; color: var(--ink, #14110f) !important;
+  position: absolute !important; inset: 16% auto auto 60% !important; width: auto !important; max-width: 19cqw !important; transform: none !important; z-index: 7; pointer-events: none;
+  text-align: left; font: 700 max(11px, .88cqw)/1.35 "Hero Gothic", sans-serif !important; padding: .5cqw .8cqw !important;
+  background: #fff !important; color: var(--ink, #14110f) !important; border: .18cqw solid var(--ink, #14110f) !important; border-radius: 1cqw 1cqw 1cqw 0 !important; box-shadow: .2cqw .24cqw 0 var(--ink, #14110f) !important;
 }
 .game-frame .ux-room .hero-speech:empty { display: none; }
 .game-frame .ux-room .hero-speech::before, .game-frame .ux-room .hero-speech::after { display: none !important; }
+.game-frame .ux-room .hero-speech.talk { animation: speech-in .22s cubic-bezier(.2, .9, .3, 1.3); }
+@keyframes speech-in { from { opacity: 0; transform: translateY(.5cqw) scale(.92); } to { opacity: 1; transform: none; } }
 .ux-hint {
-  position: absolute; left: 50%; bottom: 1cqw; transform: translateX(-50%); z-index: 8; pointer-events: none; white-space: nowrap;
+  position: absolute; left: 50%; bottom: .7cqw; transform: translateX(-50%); z-index: 8; pointer-events: none; white-space: nowrap;
   font: 900 max(13px, 1.05cqw)/1.2 "Hero Gothic", sans-serif; padding: .45cqw 1.2cqw;
   background: var(--ink, #14110f); color: #fff; border: .16cqw solid var(--ink, #14110f);
 }
 .ux-hint.act { background: var(--pow-yellow, #ffd23f); color: var(--ink, #14110f); }
 
-/* ── 落點：拿著牌才出現，蓋在英雄身上；整塊都能放 ── */
+/* ── 這張牌的完整內容：浮在那張牌旁邊 ── */
+.game-frame .ux-room .ux-detail {
+  position: absolute !important; z-index: 60; width: 17cqw; margin: 0 !important; padding: .7cqw .8cqw !important; display: flex; flex-direction: column; gap: .3cqw; pointer-events: none;
+  background: #fff !important; border: .2cqw solid var(--ink, #14110f) !important; box-shadow: .3cqw .34cqw 0 var(--ink, #14110f) !important; min-height: 0 !important; height: auto !important; transform: none !important;
+}
+.game-frame .ux-room .ux-detail.empty { display: none !important; }
+.ux-detail small { font: 700 max(10px, .74cqw)/1.2 "Hero Gothic", sans-serif; color: var(--hero-red, #e23b2e) !important; }
+.ux-detail h2 { margin: 0; font: 900 max(15px, 1.25cqw)/1.15 "Hero Gothic", sans-serif; color: var(--ink, #14110f) !important; }
+.ux-detail p { margin: 0; font: 600 max(11px, .82cqw)/1.35 "Hero Gothic", sans-serif; color: var(--ink, #14110f) !important; }
+.ux-detail .selected-effects { display: flex; flex-wrap: wrap; gap: .25cqw; }
+.ux-detail .selected-effects span { font: 700 max(10px, .76cqw)/1.3 "Hero Gothic", sans-serif; padding: .12cqw .4cqw; border: .1cqw solid var(--ink, #14110f); background: var(--pow-yellow, #ffd23f); color: var(--ink, #14110f) !important; }
+.ux-detail .selected-effects span.negative { background: var(--ink, #14110f); color: #ff8f86 !important; }
+
+/* ── 落點：拿著牌才出現；整塊都能放，被箭頭指到的那一塊放大變實 ── */
 .game-frame .drop-zones { position: absolute !important; inset: 0 !important; z-index: 5; display: block !important; background: none !important; padding: 0 !important; pointer-events: none; }
 .game-frame .drop-zone {
   position: absolute; display: none; align-items: flex-start; justify-content: flex-start; padding: .3cqw; margin: 0;
-  background: rgba(255, 210, 63, .16); border: .22cqw dashed var(--ink, #14110f); border-radius: 0; cursor: pointer; pointer-events: auto;
-  transform: none !important; color: var(--ink, #14110f);
+  background: rgba(255, 255, 255, .22); border: .22cqw dashed var(--ink, #14110f); border-radius: 0; cursor: pointer; pointer-events: auto;
+  transform: none; color: var(--ink, #14110f); transition: transform .12s cubic-bezier(.2, .9, .3, 1.4), background-color .12s;
 }
-.game-frame .drop-zones.targeting .drop-zone.valid-target { display: flex; }
+.game-frame .drop-zones.targeting .drop-zone.valid-target { display: flex; animation: zone-in .18s cubic-bezier(.2, .9, .3, 1.3) both; }
+@keyframes zone-in { from { opacity: 0; scale: .9; } to { opacity: 1; scale: 1; } }
 .game-frame .drop-zone b { font: 900 max(12px, .95cqw)/1 "Hero Gothic", sans-serif; background: var(--pow-yellow, #ffd23f); border: .14cqw solid var(--ink, #14110f); padding: .2cqw .5cqw; }
-.game-frame .drop-zone:hover, .game-frame .drop-zone.drop-hover { background: rgba(255, 210, 63, .5); border-style: solid; }
+.game-frame .drop-zone:hover, .game-frame .drop-zone.drop-hover { background: rgba(226, 59, 46, .28); border-style: solid; border-color: var(--hero-red, #e23b2e); transform: scale(1.06); z-index: 2; }
+.game-frame .drop-zone.drop-hover b { background: var(--hero-red, #e23b2e); color: #fff; }
 .game-frame .drop-zone.zone-arm-right b { margin-left: auto; }
-/* 位置對著 3D 英雄正面站姿；頭的標籤在區塊左上角，臉在區塊中間不會被標籤蓋到 */
-.zone-head { left: 38%; right: 38%; top: 5%; height: 20%; }
-.zone-arm-left { left: 16%; width: 21%; top: 26%; height: 34%; }
-.zone-arm-right { right: 16%; width: 21%; top: 26%; height: 34%; }
-.zone-core { left: 38%; right: 38%; top: 26%; height: 21%; }
-.zone-butt { left: 38%; right: 38%; top: 48%; height: 12%; }
-.zone-legs { left: 30%; right: 30%; top: 61%; height: 24%; }
+.zone-head { left: 41%; right: 41%; top: 12%; height: 32%; }
+.zone-arm-left { left: 30%; width: 15.5%; top: 44%; height: 28%; }
+.zone-arm-right { right: 30%; width: 15.5%; top: 44%; height: 28%; }
+.zone-core { left: 45.5%; right: 45.5%; top: 44%; height: 17%; }
+.zone-butt { left: 45.5%; right: 45.5%; top: 61%; height: 11%; }
+.zone-legs { left: 39%; right: 39%; top: 72%; height: 17%; }
+.game-frame .drop-zone.zone-core, .game-frame .drop-zone.zone-butt { padding: .1cqw; }
+.game-frame .drop-zone.zone-core b, .game-frame .drop-zone.zone-butt b { font-size: max(11px, .8cqw); padding: .1cqw .3cqw; }
 
-/* ── 手牌：拖的是牌本身 ── */
-.game-frame .hand .menu-card { touch-action: none; cursor: grab; }
-.game-frame .hand .menu-card.dragging { opacity: .25; }
-.game-frame .hand .menu-card.card-drag-ghost {
-  position: fixed !important; z-index: 999; margin: 0 !important; pointer-events: none; opacity: .95;
-  transform: translate(-50%, -62%) rotate(-3deg) scale(.82) !important; transition: none !important; box-shadow: .5cqw .6cqw 0 rgba(0, 0, 0, .28);
-}
+/* ── 瞄準箭頭 ── */
+.aim-arrow { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 900; pointer-events: none; overflow: visible; display: none; }
+.aim-arrow polygon { fill: #fff8e8; stroke: var(--ink, #14110f); stroke-width: 3; vector-effect: non-scaling-stroke; stroke-linejoin: round; paint-order: stroke fill; transition: fill .1s; }
+.aim-arrow.hot polygon { fill: var(--hero-red, #e23b2e); }
+.aim-arrow.hot polygon.head { fill: var(--pow-yellow, #ffd23f); }
+
+/* ── 手牌 ── */
+.game-frame .hand .menu-card { touch-action: none; cursor: grab; transition: transform .13s cubic-bezier(.2, .9, .3, 1.2), filter .13s; transform-origin: 50% 100%; }
+.game-frame .hand .menu-card .kc-art { height: 50%; }
+.game-frame .hand .menu-card .kc-tags { padding-top: .5cqw; gap: .3cqw; flex-wrap: nowrap; overflow: hidden; }
+.game-frame .hand .menu-card .kc-tags span { font-size: max(12px, .95cqw); padding: .1cqw .5cqw; white-space: nowrap; flex: none; }
 .game-frame .hand .menu-card .kc-foot { grid-template-columns: auto 1fr !important; }
 .game-frame .hand .menu-card .kc-foot i { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.game-frame .hand .menu-card .kc-tags span { font-size: max(11px, .84cqw); }
-.game-frame .comic-hand-dock .hand-heading { display: none; }
+/* 滑過：整張立正、放大、浮到最上層 */
+.game-frame .comic-hand-dock .hand .menu-card:hover:not(:disabled):not(.card-drag-ghost) { transform: translateY(-2.2cqw) rotate(0deg) scale(1.32); z-index: 50; }
+.game-frame .comic-hand-dock .hand .menu-card.selected { transform: translateY(-3cqw) rotate(0deg) scale(1.12); z-index: 49; }
+.game-frame .comic-hand-dock .hand .menu-card.dragging { opacity: 0 !important; }
+/* 抽牌：從左下角的牌庫飛進來 */
+.game-frame .comic-hand-dock .hand .menu-card.card-draw { animation: card-draw .34s cubic-bezier(.2, .85, .3, 1.08) both; }
+@keyframes card-draw { from { transform: translate(-34cqw, 9cqw) rotate(-50deg) scale(.15); opacity: 0; } 30% { opacity: 1; } }
+/* 拖著的牌、飛出去的牌：都是牌本身的分身 */
+.game-frame .comic-hand-dock .hand .menu-card.card-drag-ghost {
+  position: fixed; z-index: 950; margin: 0; pointer-events: none; opacity: 1; animation: none;
+  transform-origin: 50% 50%; transform: translate(-50%, -50%) rotate(-4deg) scale(1.05);
+  transition: left .1s ease-out, top .1s ease-out, transform .12s; box-shadow: .6cqw .7cqw 0 rgba(0, 0, 0, .3);
+}
+.game-frame .comic-hand-dock .hand .menu-card.card-drag-ghost.aiming { transform: translate(-50%, -50%) rotate(0deg) scale(.9); box-shadow: 0 0 0 .3cqw var(--pow-yellow, #ffd23f), .5cqw .56cqw 0 var(--ink, #14110f); }
+.game-frame .comic-hand-dock .hand .menu-card.card-drag-ghost.flying { transition: none; box-shadow: none; }
 
-/* ── 第二輪調整 ── */
-.game-frame .ux-panel { overflow: visible; bottom: 3% !important; }
-.game-frame .ux-panel :is(.clipboard-clip, .phase-panel-title) { position: absolute !important; top: -1.1cqw !important; left: 50% !important; right: auto !important; transform: translateX(-50%) rotate(-3deg) !important; font-family: "Hero Gothic", sans-serif !important; font-weight: 900; font-size: 1.25cqw !important; white-space: nowrap; margin: 0 !important; }
-.game-frame .ux-left #bodyPartsSummary { display: none !important; }
-.ux-left .growth-hints:empty::before { content: "還看不出方向，先餵幾張牌"; font: 600 max(11px, .8cqw)/1.3 "Hero Gothic", sans-serif; opacity: .6; }
-.game-frame .ux-left .growth-hint span { font: 900 max(11px, .84cqw)/1.25 "Hero Gothic", sans-serif; }
-
-/* 英雄那一格只到手牌上緣；背景從放射線改成素底＋一個圓，把注意力留給英雄和牌 */
-.game-frame .ux-room .hero-3d-preview { inset: 2.5% 0 41.5% 0 !important; }
-.game-frame .ux-room .hero-3d-viewport { background: radial-gradient(circle at 50% 50%, #fffbe0 0 30%, transparent 30.4%), #ffd23f !important; }
-.game-frame .ux-room .hero-3d-viewport::after { opacity: .18; }
-.game-frame .ux-room .hero-training-zone .hero-speech { inset: auto 6% 3.4cqw 6% !important; bottom: 3.4cqw !important; background: none !important; }
-.ux-hint { bottom: .7cqw; }
-
-/* 右欄字級與排版 */
-.game-frame .ux-right .energy-heading { display: flex; justify-content: space-between; align-items: baseline; margin: 0 !important; }
-.game-frame .ux-right .energy-heading span { font: 900 max(12px, .9cqw)/1.2 "Hero Gothic", sans-serif !important; }
-.game-frame .ux-right .energy-heading strong, .game-frame .ux-right .energy-heading b { font-size: max(16px, 1.4cqw) !important; }
-.game-frame .ux-right .load-axis-label :is(span, b) { font: 900 max(11px, .82cqw)/1.2 "Hero Gothic", sans-serif !important; position: static !important; transform: none !important; }
-.game-frame .ux-right .collision-track { width: auto !important; }
-.game-frame .ux-right .ux-combo #comboMultiplier { position: static !important; transform: none !important; }
-.game-frame .ux-right .ux-combo strong { text-align: left; }
-.game-frame .ux-right .ux-intent { text-align: left; }
-.game-frame .ux-right .end-turn-button, .game-frame .ux-right .enter-battle-button { margin-top: auto !important; position: static !important; width: 100% !important; transform: none !important; display: grid; gap: .2cqw; justify-items: center; padding: .7cqw .5cqw !important; }
-.game-frame .ux-right [hidden] { display: none !important; }
-.game-frame .ux-right .refresh-hand-button { margin-top: auto !important; position: static !important; width: 100% !important; display: grid; justify-items: center; gap: .1cqw; padding: .4cqw !important; }
-.game-frame .ux-right .refresh-hand-button + .end-turn-button { margin-top: 0 !important; }
-.game-frame .ux-right .refresh-hand-button:disabled + .end-turn-button { margin-top: auto !important; }
-.game-frame .ux-right :is(.start-battle-button, .refresh-hand-button) span { font: 900 max(15px, 1.35cqw)/1.1 "Hero Gothic", sans-serif !important; }
-.game-frame .ux-right :is(.start-battle-button, .refresh-hand-button) small { font: 600 max(10px, .72cqw)/1.2 "Hero Gothic", sans-serif !important; }
-.game-frame .ux-right .refresh-hand-button span { font-size: max(12px, .95cqw) !important; }
-.game-frame .ux-detail .cancel-selection { font: 900 max(11px, .85cqw)/1 "Hero Gothic", sans-serif !important; padding: .4cqw .8cqw !important; align-self: flex-start; }
-
-/* 選中／拖著的牌：只抬一點，不要蓋住英雄 */
-.game-frame .comic-hand-dock .menu-card.selected { transform: translateY(-1.6cqw) rotate(0deg) !important; }
-.game-frame .comic-hand-dock .menu-card.dragging { opacity: 0 !important; }
-.game-frame .hand .menu-card.card-drag-ghost { opacity: .95 !important; }
+/* ── 出牌命中：爆點＋往上飄的數字 ── */
+.impact-burst {
+  position: absolute; z-index: 890; width: 9cqw; height: 9cqw; margin: -4.5cqw 0 0 -4.5cqw; pointer-events: none; background: var(--pow-yellow, #ffd23f);
+  clip-path: polygon(50% 0, 60% 26%, 82% 8%, 76% 34%, 100% 36%, 80% 52%, 98% 70%, 72% 68%, 74% 96%, 56% 76%, 44% 100%, 38% 74%, 12% 90%, 24% 62%, 0 56%, 22% 42%, 6% 20%, 34% 28%);
+  animation: impact-burst .5s cubic-bezier(.2, .8, .3, 1) both;
+}
+@keyframes impact-burst { from { transform: scale(.2) rotate(-20deg); opacity: 1; } 60% { opacity: 1; } to { transform: scale(1.5) rotate(14deg); opacity: 0; } }
+.float-num {
+  position: absolute; z-index: 895; pointer-events: none; white-space: nowrap; transform: translate(-50%, -50%); opacity: 0;
+  font: 900 max(16px, 1.7cqw)/1 "Hero Gothic", sans-serif; color: #fff; -webkit-text-stroke: .32cqw var(--ink, #14110f); paint-order: stroke fill;
+  animation: float-num 1.2s cubic-bezier(.2, .8, .3, 1) both;
+}
+.float-num.bad { color: #ff8f86; }
+.float-num.element { color: var(--pow-yellow, #ffd23f); }
+@keyframes float-num { 0% { opacity: 0; transform: translate(-50%, -20%) scale(.5); } 14% { opacity: 1; transform: translate(-50%, -90%) scale(1.25); } 26% { transform: translate(-50%, -110%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -330%) scale(1); } }
 
 /* ── 紀錄與解鎖 ── */
 .meta-menu-button.journal-button { right: 6.4cqw; background: #fff !important; }
@@ -153,30 +196,52 @@
 .codex-body ul.journal-log li, .codex-body ul.journal-office li { flex-direction: row; align-items: baseline; gap: 1cqw; min-height: 0; padding: .35cqw .7cqw; }
 .codex-body ul.journal-log li b, .codex-body ul.journal-office li b { flex: none; min-width: 5cqw; }
 .codex-body ul.journal-office li b { min-width: 13cqw; }
-.codex-body li.locked { background: #d9dfef; }
+.codex-body ul.journal-log li span, .codex-body ul.journal-office li span { font-size: max(12px, .95cqw); }
+.codex-body li.locked { background: #d9dfef; color: #10131d; border-color: #10131d; }
 .codex-body li.locked b { opacity: .75; }
 .codex-body li.found b { color: #c2261b; }
 
-/* ── 第三輪：落點對準英雄、講話移到上緣、拖著的牌縮小掛在游標上方 ── */
-.zone-head { left: 38%; right: 38%; top: 12%; height: 32%; }
-.zone-arm-left { left: 20%; width: 23.5%; top: 44%; height: 28%; }
-.zone-arm-right { right: 20%; width: 23.5%; top: 44%; height: 28%; }
-.zone-core { left: 43.5%; right: 43.5%; top: 44%; height: 17%; }
-.zone-butt { left: 43.5%; right: 43.5%; top: 61%; height: 11%; }
-.zone-legs { left: 32%; right: 32%; top: 72%; height: 17%; }
-.game-frame .drop-zone.zone-core, .game-frame .drop-zone.zone-butt { padding: .1cqw; }
-.game-frame .drop-zone.zone-core b, .game-frame .drop-zone.zone-butt b { font-size: max(11px, .8cqw); padding: .1cqw .3cqw; }
-.game-frame .ux-room .hero-training-zone .hero-speech { inset: 1cqw 24% auto 6% !important; top: 1cqw !important; bottom: auto !important; text-align: left; }
-.game-frame .hand .menu-card.card-drag-ghost { transform-origin: 50% 100%; transform: translate(-50%, -104%) rotate(-3deg) scale(.6) !important; }
-.game-frame .ux-right .ux-load { display: block !important; }
-.game-frame .ux-right .load-axis-label { display: flex !important; }
-.game-frame .ux-right .load-axis-label :is(span, b) { -webkit-text-stroke: 0 !important; text-shadow: none !important; letter-spacing: 0 !important; color: var(--ink, #14110f) !important; }
-.game-frame .ux-right .collision-track { display: block !important; }
-.codex-body li.locked { color: #10131d; border-color: #10131d; }
-.codex-body ul.journal-log li span, .codex-body ul.journal-office li span { font-size: max(12px, .95cqw); }
-/* 卡面字少了，把空出來的高度給插圖 */
-.game-frame .hand .menu-card .kc-art { height: 50%; }
-.game-frame .hand .menu-card .kc-tags { padding-top: .5cqw; gap: .3cqw; }
-.game-frame .hand .menu-card .kc-tags span { font-size: max(12px, .95cqw); padding: .1cqw .5cqw; }
-.game-frame .ux-right .refresh-hand-button:disabled { display: none !important; }
-.game-frame .hand .menu-card .kc-tags { flex-wrap: nowrap; overflow: hidden; } .game-frame .hand .menu-card .kc-tags span { white-space: nowrap; flex: none; }
+@media (prefers-reduced-motion: reduce) {
+  .game-frame .hand .menu-card, .game-frame .drop-zone { transition: none; }
+  .game-frame .comic-hand-dock .hand .menu-card.card-draw, .game-frame .ux-room .start-battle-button.nudge, .game-frame .ux-room .start-battle-button.nudge::before { animation: none; }
+}
+
+/* ── 修正：舊樣式留下的 inset／高度會把小元件拉長，全部明確歸零 ── */
+.game-frame .ux-room :is(.ux-stats, .growth-hints, .ux-intent, .ux-combo) { bottom: auto !important; min-height: 0 !important; max-height: none !important; }
+.game-frame .ux-room .ux-load { bottom: auto !important; min-height: 0 !important; }
+.game-frame .ux-room :is(.ux-stats, .growth-hints) { left: 3% !important; right: auto !important; }
+.game-frame .ux-room :is(.ux-intent, .ux-combo) { right: 3% !important; left: auto !important; }
+.game-frame .ux-room .ux-stats { top: 5% !important; }
+.game-frame .ux-room .growth-hints { top: 15% !important; }
+.game-frame .ux-room .ux-load { top: 4.6% !important; }
+.game-frame .ux-room .ux-intent { top: 5% !important; }
+.game-frame .ux-room .ux-combo { top: 17.5% !important; }
+.game-frame .ux-room .ux-detail { bottom: auto !important; right: auto !important; max-height: none !important; }
+.game-frame .ux-room .ux-detail .selected-effects span.negative { background: var(--ink, #14110f) !important; color: #ff8f86 !important; opacity: 1 !important; }
+.game-frame .ux-room .hero-training-zone .hero-speech { inset: 24% auto auto 60% !important; }
+.game-frame .hand .menu-card .kc-tags { align-items: flex-start; }
+.game-frame .drop-zone:hover, .game-frame .drop-zone.drop-hover { background: rgba(226, 59, 46, .14); }
+/* 提醒按鈕：本體不動（會動的按鈕不好按），只閃外框，旁邊的箭頭在動 */
+.game-frame .ux-room .start-battle-button.nudge { animation: nudge-glow .9s ease-in-out infinite; }
+@keyframes nudge-glow { 0%, 100% { outline: .3cqw solid transparent; outline-offset: .1cqw; } 50% { outline: .3cqw solid #fff; outline-offset: .35cqw; } }
+/* 選起來的牌只抬一點：抬太高會蓋到雙腳的落點 */
+.game-frame .comic-hand-dock .hand .menu-card.selected:not(:hover) { transform: translateY(-1.2cqw) rotate(0deg) scale(1.05); }
+.game-frame .comic-hand-dock .hand .menu-card.selected { box-shadow: 0 0 0 .3cqw var(--pow-yellow, #ffd23f), 0 0 1.6cqw .5cqw rgba(255, 210, 63, .7) !important; }
+.game-frame .comic-hand-dock .hand .menu-card.selected, .game-frame .comic-hand-dock .hand .menu-card.selected:hover:not(:disabled):not(.card-drag-ghost) { transform: translateY(-1.2cqw) rotate(0deg) scale(1.05); }
+
+/* ── 12-08 補強 ── */
+/* 拖著的牌緊跟游標；只有「吸到中間下方」那一下有滑動 */
+.game-frame .comic-hand-dock .hand .menu-card.card-drag-ghost { transition: transform .12s; }
+.game-frame .comic-hand-dock .hand .menu-card.card-drag-ghost.aiming { transition: left .12s ease-out, top .12s ease-out, transform .12s; }
+.game-frame .comic-hand-dock .hand .menu-card.card-drag-ghost.flying { transition: none; }
+.game-frame .ux-room .ux-detail.aim-hide { display: none !important; }
+/* 數字變了跳一下；對手行動時右上那格變紅抖一下 */
+.num-pop { display: inline-block; animation: num-pop .45s cubic-bezier(.2, .9, .3, 1.4); }
+@keyframes num-pop { 0% { transform: scale(1); } 30% { transform: scale(1.7); color: #fff; } 100% { transform: scale(1); } }
+.game-frame .ux-room .ux-intent.enemy-turn { background: var(--hero-red, #e23b2e) !important; animation: intent-hit .5s cubic-bezier(.3, .1, .3, 1) 2; }
+.game-frame .ux-room .ux-intent.enemy-turn :is(small, strong, span) { color: #fff !important; }
+@keyframes intent-hit { 0%, 100% { translate: 0 0; } 20% { translate: -.5cqw .2cqw; } 45% { translate: .45cqw -.15cqw; } 70% { translate: -.25cqw .1cqw; } }
+.game-frame .ux-room .start-battle-button.nudge { overflow: visible !important; clip-path: none !important; }
+.game-frame .ux-room .turn-banner { z-index: 40 !important; }
+.game-frame .ux-room .turn-banner { top: 27% !important; bottom: auto !important; z-index: 120 !important; }
+/* 橫幅壓在身體的高度，不蓋臉 */ .game-frame .ux-room .turn-banner { top: 43% !important; }

@@ -209,6 +209,94 @@
     continueButton: $("#continueButton")
   };
 
+  // ── 動態（2026-12-08 業主：操作與動態要做到卡牌遊戲標竿的程度，包含指引箭頭）──
+  const frame = $("#gameFrame");
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  let aimSvg = null, flightFrom = null, lastEnergy = null, lastImpact = null, previewDownAt = null;
+  const drawMarks = new Map();
+  const frameLocal = (x, y) => { const box = frame.getBoundingClientRect(); return [x - box.left, y - box.top]; };
+  // position: fixed 在這個畫框裡是相對畫框還是相對視窗，看瀏覽器怎麼處理容器；放一個探針量出原點，兩種都對
+  function fixedOrigin() {
+    const probe = document.createElement("i");
+    probe.style.cssText = "position:fixed;left:0;top:0;width:0;height:0";
+    refs.hand.append(probe);
+    const box = probe.getBoundingClientRect();
+    probe.remove();
+    return { x: box.left, y: box.top };
+  }
+
+  // 瞄準箭頭：從牌的上緣彎到游標，一節一節由小到大，最後一節是箭頭；指到可用部位時變色
+  function drawAimArrow(startX, startY, endX, endY, hot) {
+    if (!aimSvg) {
+      aimSvg = document.createElementNS(SVG_NS, "svg");
+      aimSvg.setAttribute("class", "aim-arrow");
+      frame.append(aimSvg);
+    }
+    const [ax, ay] = frameLocal(startX, startY), [bx, by] = frameLocal(endX, endY);
+    const cx = ax, cy = by - Math.abs(bx - ax) * .12;
+    const unit = frame.clientWidth / 100, count = 15;
+    let shapes = "";
+    for (let index = 1; index <= count; index += 1) {
+      const t = index / count, u = 1 - t;
+      const x = u * u * ax + 2 * u * t * cx + t * t * bx, y = u * u * ay + 2 * u * t * cy + t * t * by;
+      const angle = Math.atan2(2 * u * (cy - ay) + 2 * t * (by - cy), 2 * u * (cx - ax) + 2 * t * (bx - cx)) * 180 / Math.PI;
+      const head = index === count, size = unit * (head ? 2 : .5 + .55 * t);
+      shapes += `<polygon class="${head ? "head" : ""}" points="${head ? "-1,-.8 1,0 -1,.8 -.5,0" : "-.7,-.62 .7,0 -.7,.62 -.25,0"}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${angle.toFixed(1)}) scale(${size.toFixed(2)})"/>`;
+    }
+    aimSvg.innerHTML = shapes;
+    aimSvg.classList.toggle("hot", Boolean(hot));
+    aimSvg.style.display = "block";
+  }
+  function hideAimArrow() {
+    if (aimSvg) aimSvg.style.display = "none";
+  }
+
+  // 牌打到部位上：一圈爆點＋每個效果一行數字往上飄
+  function spawnImpact(center, card) {
+    const [x, y] = frameLocal(center.x, center.y);
+    const burst = document.createElement("i");
+    burst.className = "impact-burst";
+    burst.style.left = `${x}px`;
+    burst.style.top = `${y}px`;
+    frame.append(burst);
+    setTimeout(() => burst.remove(), 520);
+    const shown = state.studyDay ? [{ text: `頭腦 +${rules.studyEffect(card.effect).brain}` }] : card.tags;
+    shown.forEach((tag, index) => floatText(x, y, tag.text, tag.kind, index));
+  }
+  // 一行往上飄的字；同時好幾行就一行一行往上排、錯開一點時間
+  function floatText(x, y, label, kind, index = 0) {
+    const number = document.createElement("b");
+    number.className = `float-num ${kind || ""}`;
+    number.textContent = label;
+    number.style.left = `${x}px`;
+    number.style.top = `${y - index * frame.clientWidth * .021}px`;
+    number.style.animationDelay = `${index * 90}ms`;
+    frame.append(number);
+    setTimeout(() => number.remove(), 1400 + index * 90);
+  }
+  // 某個數字變了：它自己跳一下，旁邊飄出變化量
+  function popNumber(element, label, kind) {
+    if (!element) return;
+    const box = element.getBoundingClientRect();
+    const [x, y] = frameLocal(box.left + box.width / 2, box.bottom + frame.clientWidth * .035);
+    floatText(x, y, label, kind);
+    element.classList.remove("num-pop");
+    void element.offsetWidth;
+    element.classList.add("num-pop");
+  }
+
+  // 提示框跟著那張牌：放在牌的右邊，右邊放不下就放左邊
+  function placeDetail(anchor) {
+    const panel = $(".ux-detail");
+    if (!panel || !anchor) return;
+    const room = $(".ux-room").getBoundingClientRect(), box = anchor.getBoundingClientRect();
+    const width = panel.offsetWidth, gap = box.width * .2 + 10;
+    let left = box.right + gap;
+    if (left + width > room.right - 8) left = box.left - gap - width;
+    panel.style.left = `${Math.max(8, left - room.left)}px`;
+    panel.style.top = `${Math.max(8, Math.min(room.height - panel.offsetHeight - 8, box.top - box.height * .3 - room.top))}px`;
+  }
+
   const DROP_ZONES = [["head", "head"], ["arms", "arm-left"], ["arms", "arm-right"], ["core", "core"], ["butt", "butt"], ["legs", "legs"]];
 
   function init() {
@@ -254,6 +342,42 @@
     refs.startBattleButton.addEventListener("click", startBattle);
     refs.continueButton.addEventListener("click", continueAfterBattle);
     refs.hero3DToggle.addEventListener("click", toggleHeroPreview);
+    let aimFrame = 0, aimPoint = null;
+    document.addEventListener("pointermove", pointerEvent => {
+      aimPoint = { clientX: pointerEvent.clientX, clientY: pointerEvent.clientY };
+      if (aimFrame) return;
+      aimFrame = requestAnimationFrame(() => { aimFrame = 0; paintSelectedAim(aimPoint); });
+    });
+    const paintSelectedAim = event => {
+      if (state.pointerDrag?.active || !state.selectedCardId || state.busy) return;
+      const button = $(".menu-card.selected", refs.hand);
+      if (!button) { hideAimArrow(); return; }
+      const box = button.getBoundingClientRect();
+      const near = nearestValidZone(event.clientX, event.clientY, CARD_BY_ID[state.selectedCardId]);
+      $$(".drop-zone", refs.hero3DTargets).forEach(zone => zone.classList.toggle("drop-hover", zone === near));
+      drawAimArrow(box.left + box.width / 2, box.top + box.height * .08, event.clientX, event.clientY, near);
+    };
+    const previewBox = $("#hero3DPreview");
+    previewBox.addEventListener("pointerdown", event => { previewDownAt = [event.clientX, event.clientY]; });
+    previewBox.addEventListener("click", event => {
+      if (!state.selectedCardId || event.target.closest(".drop-zone, .hero-3d-toolbar")) return;
+      // 轉動英雄（按住拖）放開時也會有 click，位移超過幾個像素就不算點
+      if (previewDownAt && Math.hypot(event.clientX - previewDownAt[0], event.clientY - previewDownAt[1]) > 6) return;
+      const zone = nearestValidZone(event.clientX, event.clientY, CARD_BY_ID[state.selectedCardId]);
+      if (zone) void chooseTarget(zone.dataset.part, zone);
+    });
+    // Esc 平常是開選單；手上選著牌的時候先取消選牌，不開選單（所以搶在最前面攔下來）
+    window.addEventListener("keydown", event => {
+      if (event.key !== "Escape" || !state.selectedCardId || state.busy) return;
+      event.stopImmediatePropagation();
+      event.preventDefault();
+      cancelSelection();
+    }, true);
+    frame.addEventListener("contextmenu", event => {
+      if (!state.selectedCardId || state.busy) return;
+      event.preventDefault();
+      cancelSelection();
+    });
     refs.hero3DFront.addEventListener("click", () => heroPreview?.setAngle("front"));
     refs.hero3DSide.addEventListener("click", () => heroPreview?.setAngle("side"));
     refs.hero3DBaseline.addEventListener("click", () => {
@@ -646,25 +770,31 @@
     if (!cardButton || !partElement) return;
     const from = cardButton.getBoundingClientRect();
     const to = partElement.getBoundingClientRect();
-    const flyer = document.createElement("div");
-    flyer.className = "card-flyer";
-    flyer.textContent = card.name;
-    flyer.style.left = `${from.left + from.width / 2 - 65}px`;
-    flyer.style.top = `${from.top + from.height / 2 - 24}px`;
-    document.body.append(flyer);
-
-    const targetX = to.left + to.width / 2 - (from.left + from.width / 2);
-    const targetY = to.top + to.height / 2 - (from.top + from.height / 2);
+    const start = flightFrom ?? { x: from.left + from.width / 2, y: from.top + from.height / 2 };
+    const end = { x: to.left + to.width / 2, y: to.top + to.height / 2 };
+    flightFrom = null;
+    lastImpact = end;
+    hideAimArrow();
+    const origin = fixedOrigin();
+    const flyer = cardButton.cloneNode(true);
+    flyer.removeAttribute("data-card-id");
+    flyer.disabled = false;
+    flyer.className = "menu-card card-drag-ghost flying";
+    flyer.style.width = `${cardButton.offsetWidth}px`;
+    flyer.style.height = `${cardButton.offsetHeight}px`;
+    flyer.style.left = `${start.x - origin.x}px`;
+    flyer.style.top = `${start.y - origin.y}px`;
+    refs.hand.append(flyer);
+    cardButton.style.visibility = "hidden";
+    const dx = end.x - start.x, dy = end.y - start.y;
     const animation = flyer.animate([
-      { transform: "translate(0, 0) rotate(-3deg) scale(1)", opacity: 1 },
-      { transform: `translate(${targetX * .55}px, ${targetY * .48 - 55}px) rotate(9deg) scale(.82)`, opacity: 1, offset: .58 },
-      { transform: `translate(${targetX}px, ${targetY}px) rotate(-12deg) scale(.2)`, opacity: .1 }
-    ], {
-      duration: 500,
-      easing: "cubic-bezier(.2,.75,.22,1)"
-    });
+      { transform: "translate(-50%, -50%) scale(.9) rotate(0deg)", opacity: 1 },
+      { transform: `translate(calc(-50% + ${dx * .45}px), calc(-50% + ${dy * .45 - 36}px)) scale(.62) rotate(-9deg)`, opacity: 1, offset: .5 },
+      { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(.1) rotate(16deg)`, opacity: .25 }
+    ], { duration: 330, easing: "cubic-bezier(.35,.05,.35,1)" });
     await animation.finished;
     flyer.remove();
+    spawnImpact(end, card);
   }
 
   function refreshHand() {
@@ -734,6 +864,7 @@
     if (token !== state.battleToken) return;
 
     state.morale = clamp(state.morale - spiritLoss, 0, MAX_SPIRIT);
+    popNumber(refs.moraleNumber, `精神 -${spiritLoss}`, "bad");
     const targetPart = state.parts[enemyIntent.partId];
     targetPart.strain = clamp(targetPart.strain + enemyIntent.strain, 0, 6);
     state.risk = 0;
@@ -910,6 +1041,13 @@
   }
 
   function renderEnergy() {
+    if (lastEnergy !== null && lastEnergy !== state.energy) {
+      const orb = $(".energy-heading");
+      orb.classList.remove("pulse");
+      void orb.offsetWidth;
+      orb.classList.add("pulse");
+    }
+    lastEnergy = state.energy;
     refs.energyPips.innerHTML = Array.from({ length: state.maxEnergy }, (_, index) => `
       <span class="energy-pip ${index >= state.energy ? "spent" : ""}">⚡</span>
     `).join("");
@@ -966,6 +1104,23 @@
         </button>
       `;
     }).join("");
+
+    // 畫面常常連續重畫兩三次，所以記下每張新牌「什麼時候開始飛」，重畫時接著原本的進度飛，不會重頭或被切掉
+    const now = performance.now(), seen = new Map(), keys = new Set();
+    let fresh = 0;
+    $$(".menu-card", refs.hand).forEach(button => {
+      const id = button.dataset.cardId, order = (seen.get(id) ?? 0) + 1;
+      seen.set(id, order);
+      const key = `${id}#${order}`;
+      keys.add(key);
+      if (!drawMarks.has(key)) { drawMarks.set(key, now + fresh * 70); fresh += 1; }
+      const startAt = drawMarks.get(key);
+      if (now - startAt < 380) {
+        button.classList.add("card-draw");
+        button.style.animationDelay = `${Math.round(startAt - now)}ms`;
+      }
+    });
+    for (const key of [...drawMarks.keys()]) if (!keys.has(key)) drawMarks.delete(key);
 
     $$(".menu-card", refs.hand).forEach(button => {
       button.addEventListener("click", () => {
@@ -1032,20 +1187,46 @@
       const ghost = button.cloneNode(true);
       ghost.removeAttribute("data-card-id");
       ghost.className = "menu-card card-drag-ghost";
-      ghost.style.width = `${box.width}px`;
-      ghost.style.height = `${box.height}px`;
+      ghost.style.width = `${button.offsetWidth}px`;
+      ghost.style.height = `${button.offsetHeight}px`;
       refs.hand.append(ghost);
       drag.ghost = ghost;
+      drag.origin = fixedOrigin();
+      drag.height = button.offsetHeight;
       updateTargetHighlights();
       updateSelectionPanel();
       sayHero(card.prompt);
     }
 
-    drag.ghost.style.left = `${event.clientX}px`;
-    drag.ghost.style.top = `${event.clientY}px`;
-    // 游標在英雄附近時，最近的可用部位先亮起來：放手就是給它
+    drag.pointer = { x: event.clientX, y: event.clientY };
+    if (drag.frame) return;
+    drag.frame = requestAnimationFrame(() => {
+      drag.frame = 0;
+      if (state.pointerDrag === drag && drag.ghost) paintPointerCardDrag(drag);
+    });
+  }
+
+  function paintPointerCardDrag(drag) {
+    const event = { clientX: drag.pointer.x, clientY: drag.pointer.y };
+    const stage = $("#hero3DPreview").getBoundingClientRect();
+    const aiming = event.clientY < stage.bottom;
+    let x = event.clientX, y = event.clientY;
+    if (aiming) {
+      x = stage.left + stage.width / 2;
+      y = stage.bottom + drag.height * .4;
+    }
+    drag.ghost.classList.toggle("aiming", aiming);
+    drag.ghost.style.left = `${x - drag.origin.x}px`;
+    drag.ghost.style.top = `${y - drag.origin.y}px`;
+    drag.at = { x, y };
+    // 游標在英雄那一格時，最近的可用部位先亮起來：放手就是給它
     const near = nearestValidZone(event.clientX, event.clientY, CARD_BY_ID[drag.cardId]);
     $$(".drop-zone", refs.hero3DTargets).forEach(zone => zone.classList.toggle("drop-hover", zone === near));
+    if (aiming) drawAimArrow(x, y - drag.height * .46, event.clientX, event.clientY, near);
+    else hideAimArrow();
+    // 瞄準的時候把說明框收起來，不擋英雄和提示
+    $(".ux-detail").classList.toggle("aim-hide", aiming);
+    if (!aiming) placeDetail(drag.ghost);
   }
 
   // 放手的位置對應到哪個部位：直接壓在可用區塊上就用它；否則只要在英雄檢視區裡，就給最近的可用部位
@@ -1077,6 +1258,8 @@
     const partElement = nearestValidZone(event.clientX, event.clientY, card);
     const partId = partElement?.dataset.part;
 
+    if (drag.pointer) { drag.pointer = { x: event.clientX, y: event.clientY }; paintPointerCardDrag(drag); }
+    flightFrom = partId && drag.at ? { ...drag.at } : null;
     cleanupPointerCardDrag(button);
     if (partId) {
       state.selectedCardId = card.id;
@@ -1097,6 +1280,9 @@
   function cleanupPointerCardDrag(button) {
     const drag = state.pointerDrag;
     drag?.ghost?.remove();
+    if (drag?.frame) cancelAnimationFrame(drag.frame);
+    $(".ux-detail").classList.remove("aim-hide");
+    hideAimArrow();
     $$(".drop-zone", refs.hero3DTargets).forEach(zone => zone.classList.remove("drop-hover"));
     button?.classList.remove("dragging");
     refs.trainingHero.classList.remove("drag-target-active");
@@ -1189,6 +1375,8 @@
         ...(card.spiritShout ? [`<span>${card.spiritShout.text}</span>`] : [])
       ].join("");
     }
+    const anchorId = card?.id;
+    placeDetail(card ? (state.pointerDrag?.ghost ?? $(`.menu-card[data-card-id="${anchorId}"]`, refs.hand)) : null);
     updateHint();
   }
 
@@ -1209,6 +1397,10 @@
       : "繼續出牌，或按「結束回合」";
     hint.textContent = text;
     hint.classList.toggle("act", Boolean(card) || state.trainingResolved || !playable);
+    // 該按哪顆按鈕，那顆就跳、旁邊出一個指過去的箭頭
+    const myTurn = state.turnState === "player" && !state.pendingEvent && !state.busy;
+    refs.endTurnButton.classList.toggle("nudge", myTurn && !state.trainingResolved && !playable);
+    refs.startBattleButton.classList.toggle("nudge", state.trainingResolved);
   }
 
   function updateTargetHighlights() {
@@ -1216,7 +1408,8 @@
     const card = cardId ? CARD_BY_ID[cardId] : null;
     const validTargets = card && !getCardLockReason(card) ? getValidTargets(card) : [];
 
-    refs.hero3DTargets.classList.toggle("targeting", validTargets.length > 0);
+    refs.hero3DTargets.classList.toggle("targeting", validTargets.length > 0 && Boolean(state.selectedCardId || state.draggingCardId));
+    if (!state.selectedCardId && !state.pointerDrag?.active) hideAimArrow();
     $$(".hm-part", refs.trainingZone).forEach(partElement => {
       const isTargeting = Boolean(card);
       const isValid = validTargets.includes(partElement.dataset.part);
@@ -1323,7 +1516,8 @@
   }
 
   function spawnMorphParticles(partElement, effectId) {
-    const rect = partElement.getBoundingClientRect();
+    const measured = partElement.getBoundingClientRect();
+    const rect = measured.width || !lastImpact ? measured : { left: lastImpact.x, top: lastImpact.y, width: 0, height: 0 };
     const effect = EFFECTS[effectId];
     for (let index = 0; index < 12; index += 1) {
       const particle = document.createElement("i");
