@@ -84,7 +84,7 @@
         !["fatigue", "burnedCount", "playedCount"].every(field => integer(value[field], 0, 1000)) ||
         !cardIds(value.hand, 10) || !cardIds(value.drawPile, 100) || !cardIds(value.discard, 100) ||
         value.hand.length + value.drawPile.length + value.discard.length !== 20 ||
-        !label(value.comboName) || !number(value.comboMultiplier, .5, 1.75)) return null;
+        !label(value.comboName) || !number(value.comboMultiplier, .5, 2.2)) return null;
     const terminal = value.load >= 100 || value.morale <= 0;
     if (value.trainingResolved !== terminal ||
         !(value.trainingResolved ? ["success", "failure"].includes(value.trainingOutcome) : value.trainingOutcome === null) ||
@@ -108,6 +108,7 @@
       phase: value.phase, turnState: value.phase === "battle" ? "battle" : value.trainingResolved ? "result" : "player",
       day: value.day, assistantTurn: value.assistantTurn, maxEnergy: value.maxEnergy, energy: value.energy,
       load: value.load, risk: value.risk, morale: value.morale,
+      brace: number(value.brace, 0, 99) ? value.brace : 0, hit: number(value.hit, 0, 99) ? value.hit : 0,
       trainingResolved: value.trainingResolved, trainingOutcome: value.trainingOutcome,
       combo: value.combo.map(({ role, cardId, partId }) => ({ role, cardId, partId })),
       comboName: value.comboName, comboMultiplier: value.comboMultiplier,

@@ -1365,10 +1365,175 @@
     return FUSIONS[[active[0], active[1]].sort().join("+")] || active[0];
   }
 
+  // ══════════ 養成回合規則（2026-12-08 重作；遊戲和模擬器都只用這一份）══════════
+  // 畫面上只追五樣：精神（你的血）、課表（機器的血，打到滿就出戰）、能量、套餐盤、這回合會扣多少精神。
+  // 舊的「事故風險」拿掉，換成看得到的兩件事：機器這回合的出招，以及你出的牌適不適合這台機器。
+  const TRAIN = {
+    GOAL: 100,
+    SCALE: 0.5, DRAW: 2, ENERGY_CAP: 3,             // 牌面訓練量換算成課表進度（調這個決定一天打幾回合）
+    WRONG_ORDER: 0.75,      // 沒照順序上菜
+    MAIN: 1.25,             // 前菜之後的主菜
+    SIDE: 1.1,              // 套餐進行中的配菜
+    FINISH: 1.75,           // 前菜＋主菜之後的收尾
+    SIDE_BONUS: 0.15,       // 每道配菜讓收尾再多一點（最多算兩道）
+    FINISH_SPIRIT: 4,       // 吃完一整套：回精神
+    FINISH_DRAW: 1,         // 吃完一整套：多抽一張
+    LIKE: 1.5,              // 這台機器適合的牌種：進度加成
+    HATE_HIT: 3,            // 不適合的牌種：這回合多扣精神
+    HATE: 0.75,
+  };
+  // 四種牌各有一個固定的脾氣（顏色＝牌種）：
+  const GROUP_KIT = {
+    餐點: { tone: "red", heal: 1, note: "吃的：精神 +1" },
+    訓練: { tone: "blue", hit: 1, push: 1.2, note: "操的：進度高，但這回合多扣 1 精神" },
+    裝置: { tone: "yellow", brace: 3, note: "裝備：撐住 3（擋掉這回合 3 點扣精神）" },
+    恢復: { tone: "white", brace: 6, note: "休息：撐住 6（擋掉這回合 6 點扣精神）" },
+  };
+  // 十天十台機器。part＝這台機器操哪個部位（回合結束該部位負荷會上升，負荷高的部位有些牌放不上去）
+  // likes／hates＝適合／不適合的牌種。moves＝出招循環，big 是提前一回合預告的大招。
+  const MACHINES = [
+    { name: "高速跑步機", part: "legs", likes: "餐點", hates: null,
+      story: "第一天先測體能。跑步機不會等人，吃飽了再上去比較撐得住喔。",
+      moves: [["加速", 5], ["爬坡", 6], ["全速衝刺", 12, true]] },
+    { name: "超重沙包", part: "arms", likes: "訓練", hates: "裝置",
+      story: "這顆沙包比你還重，打它只能靠自己的拳頭，戴護具它不認帳。",
+      moves: [["反彈", 5], ["連續反彈", 6], ["整顆盪回來", 13, true]] },
+    { name: "速讀翻頁機", part: "head", likes: "恢復", hates: "訓練",
+      story: "一秒翻十頁，硬記只會頭痛。先讓腦袋休息，才讀得進去啦。",
+      moves: [["翻頁", 5], ["倒著翻", 6], ["整本抽考", 12, true]] },
+    { name: "清晨五點鈴", part: "head", likes: "餐點", hates: "裝置",
+      story: "明天的對手專挑睡不飽的人下手，所以今天五點就把你叫起來了，先吃早餐吧。",
+      moves: [["第一聲鈴", 6], ["貪睡被抓到", 7], ["掀棉被", 13, true]] },
+    { name: "逆向輸送帶", part: "legs", likes: "裝置", hates: "餐點",
+      story: "地板一直往後跑。吃太飽上去會吐，穿對鞋子才站得穩。",
+      moves: [["倒退", 5], ["忽快忽慢", 6], ["整條加速", 13, true]] },
+    { name: "低溫耐力室", part: "core", likes: "餐點", hates: "恢復",
+      story: "零下二十度，在裡面睡著就輸了。肚子裡有熱的東西才撐得久。",
+      moves: [["降溫", 6], ["結霜", 7], ["暴風雪", 14, true]] },
+    { name: "全身鏡體態室", part: "butt", likes: "訓練", hates: "餐點",
+      story: "四面都是鏡子，每個角度都躲不掉。今天只能練，嘴巴先閉起來。",
+      moves: [["正面照", 6], ["側面照", 6], ["三百六十度旋轉台", 13, true]] },
+    { name: "抽考閃卡機", part: "head", likes: "恢復", hates: "裝置",
+      story: "閃卡一張比一張快，不准帶小抄。腦袋清楚的時候答得最準。",
+      moves: [["閃卡", 6], ["倒數三秒", 7], ["全部重考", 14, true]] },
+    { name: "羞恥姿勢攝影棚", part: "butt", likes: "裝置", hates: "訓練",
+      story: "擺好姿勢不准動，攝影師說這樣才上相。有道具撐著會輕鬆很多。",
+      moves: [["定格", 6], ["再低一點", 7], ["連拍一百張", 14, true]] },
+    { name: "畢業總驗收", part: "core", likes: "訓練", hates: "恢復",
+      story: "最後一天，前九天的機器一次全部開起來。沒有時間休息了，上吧。",
+      moves: [["全機啟動", 7], ["輪番上陣", 8], ["總驗收", 15, true]] },
+  ];
+  const machineForDay = day => MACHINES[(Math.max(1, day) - 1) % MACHINES.length];
+  function machineIntent(day, turn) {
+    const machine = machineForDay(day), moves = machine.moves;
+    const [name, damage, big = false] = moves[(Math.max(1, turn) - 1) % moves.length];
+    // 每打完一輪出招，機器再兇一點：拖愈久愈痛
+    const lap = Math.floor((Math.max(1, turn) - 1) / moves.length);
+    return { name, damage: damage + lap * 2, big, partId: machine.part, strain: big ? 2 : 1 };
+  }
+
+  function shuffleCards(items) {
+    const result = [...items];
+    for (let index = result.length - 1; index > 0; index -= 1) {
+      const swap = Math.floor(Math.random() * (index + 1));
+      [result[index], result[swap]] = [result[swap], result[index]];
+    }
+    return result;
+  }
+  // 今天的二十張牌（前五張是開場手牌）。level＝事務所等級，決定哪些牌已解鎖。
+  function buildTrainingDeck(parts, level = 0) {
+    const starters = ["chili_menu", "punch_bag", "frog_jump", "ice_bath", "mud_mask"];
+    const payoffCards = ["deep_freeze", "magma_core", "thunder_shower"];
+    const open = id => (CARD_BY_ID[id].unlock ?? 0) <= level;
+    const remaining = CARDS.map(card => card.id).filter(id => !starters.includes(id) && !payoffCards.includes(id)).filter(open);
+    const duplicates = ["static_patch", "cloud_candy", "protein_tower", "hero_yoga", "stone_skin", "frozen_pepper", "rain_dance"];
+    // 天才路線：頭腦開始長了，牌組每天保證有研究牌
+    const studying = brainOf(parts ?? createFreshParts()) >= 15 ? ["all_night_thesis", "brain_fish_soup", "garage_workshop"].filter(open) : [];
+    const deck = shuffleCards([...starters, ...payoffCards, ...studying, ...shuffleCards([...remaining, ...duplicates])].slice(0, 20));
+    // 開場手牌保證湊得出「前菜＋主菜」：套餐是主軸，第一回合就要能開始排
+    const fresh = { parts: createFreshParts() };
+    const usable = id => CARD_BY_ID[id].cost <= 2 && getValidTargets(CARD_BY_ID[id], fresh).length > 0;
+    const opening = [];
+    const take = test => { const index = deck.findIndex(test); if (index >= 0) opening.push(...deck.splice(index, 1)); };
+    take(id => usable(id) && CARD_BY_ID[id].recipeRole === "前菜");
+    take(id => usable(id) && CARD_BY_ID[id].recipeRole === "主菜");
+    take(id => CARD_BY_ID[id].recipeRole === "收尾");
+    opening.push(...deck.splice(0, 5 - opening.length));
+    return [...shuffleCards(opening), ...deck];
+  }
+
+  // 這張牌現在打出去會怎樣（不改任何東西，畫面預覽和實際結算都用它）
+  function previewTrainingCard(card, tray, day) {
+    const machine = machineForDay(day), kit = GROUP_KIT[card.group] || {};
+    const has = role => tray.some(item => item.role === role);
+    const sides = Math.min(2, tray.filter(item => item.role === "配菜").length);
+    const role = card.recipeRole;
+    let order = "ok", multiplier = 1, completes = false, trayAfter = tray;
+    if (role === "前菜") { trayAfter = [{ role }]; order = has("前菜") ? "restart" : "ok"; }
+    else if (role === "主菜") {
+      if (has("前菜")) { multiplier = TRAIN.MAIN; trayAfter = [...tray, { role }]; } else { multiplier = TRAIN.WRONG_ORDER; order = "wrong"; }
+    } else if (role === "配菜") {
+      if (has("前菜")) { multiplier = TRAIN.SIDE; trayAfter = [...tray, { role }]; } else { multiplier = TRAIN.WRONG_ORDER; order = "wrong"; }
+    } else if (role === "收尾") {
+      if (has("前菜") && has("主菜")) { multiplier = TRAIN.FINISH + sides * TRAIN.SIDE_BONUS; completes = true; trayAfter = []; }
+      else { multiplier = TRAIN.WRONG_ORDER; order = "wrong"; }
+    }
+    const fit = machine.likes === card.group ? "like" : machine.hates === card.group ? "hate" : null;
+    const fitScale = fit === "like" ? TRAIN.LIKE : fit === "hate" ? TRAIN.HATE : 1;
+    return {
+      role, order, multiplier, completes, trayAfter, fit, tone: kit.tone || "red",
+      progress: Math.round((card.training || 0) * TRAIN.SCALE * multiplier * fitScale * (kit.push || 1)),
+      brace: kit.brace || 0,
+      hit: (kit.hit || 0) + (fit === "hate" ? TRAIN.HATE_HIT : 0),
+      heal: (kit.heal || 0) + (completes ? TRAIN.FINISH_SPIRIT : 0),
+      draws: completes ? TRAIN.FINISH_DRAW : 0,
+    };
+  }
+
+  // 這回合結束會扣多少精神：機器出招＋不適合的牌多扣的－撐住
+  function trainingIncoming(state) {
+    const intent = machineIntent(state.day, state.assistantTurn);
+    const raw = intent.damage + (state.hit || 0);
+    return { intent, base: intent.damage, hit: state.hit || 0, brace: state.brace || 0, total: Math.max(0, raw - (state.brace || 0)) };
+  }
+
+  // 出一張牌（只算數字；動畫、抽牌由呼叫的人做）。回傳這張牌的結算。
+  function playTrainingCard(state, card, partId) {
+    const result = previewTrainingCard(card, state.combo, state.day);
+    state.energy = clamp(state.energy - card.cost, 0, 5);
+    state.combo = result.trayAfter.map(item => item.cardId ? item : { ...item, cardId: card.id, partId });
+    state.comboMultiplier = result.multiplier;
+    state.load = clamp(state.load + result.progress, 0, TRAIN.GOAL);
+    state.brace = (state.brace || 0) + result.brace;
+    state.hit = (state.hit || 0) + result.hit;
+    if (result.heal) state.morale = clamp(state.morale + result.heal, 0, MAX_SPIRIT);
+    applyCardEffect(state.parts[partId], state.studyDay ? studyEffect(card.effect) : card.effect);
+    trackDiet(state.parts[partId], card);
+    return result;
+  }
+
+  // 結束回合：機器出招、被操的部位負荷上升、進下一回合。回傳這回合實際扣了多少。
+  function endTrainingTurn(state) {
+    const incoming = trainingIncoming(state);
+    state.morale = clamp(state.morale - incoming.total, 0, MAX_SPIRIT);
+    const part = state.parts[incoming.intent.partId];
+    part.strain = clamp(part.strain + incoming.intent.strain, 0, 6);
+    state.brace = 0;
+    state.hit = 0;
+    state.risk = 0;
+    if (state.morale > 0) {
+      state.assistantTurn += 1;
+      state.maxEnergy = Math.min(TRAIN.ENERGY_CAP, 2 + state.assistantTurn);
+      state.energy = state.maxEnergy;
+    }
+    return incoming;
+  }
+
   globalThis.HeroMakerRules = Object.freeze({
     PARTS, ALL_PARTS, BASE_ELEMENTS, EFFECTS, CARDS, CARD_BY_ID, MAX_SPIRIT,
     createFreshParts, getHeroAppearance, getValidTargets, applyCardEffect, trackDiet, getDiet, getPowerPhysique, getHairStyle, getPowers, getGrowthHints, getCostume, readCostume,
     getArchetype, ARCHETYPES, getPowerScores, POWER_RULES, POWER_CAP, bodyTallyOf, EVENTS, rollEvent, resolveEvent, studyEffect, mutationFor, brainOf, BRAIN_GATE, LAB_GATE,
-    getCardTrainingValue, getCardRisk, updateCombo, getHeroProfile, resolveEffect
+    getCardTrainingValue, getCardRisk, updateCombo, getHeroProfile, resolveEffect,
+    TRAIN, GROUP_KIT, MACHINES, buildTrainingDeck, machineForDay, machineIntent, previewTrainingCard, trainingIncoming, playTrainingCard, endTrainingTurn
   });
 })();

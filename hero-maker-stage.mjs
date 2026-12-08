@@ -117,6 +117,24 @@ export function mountHeroPreview(viewport, initialAppearance) {
     setBaseline(enabled) { baseline = enabled; },
     setPose(next) { pose = next; },
     playOnce(next, seconds = 1) { oncePose = next; onceUntil = (runner.time ?? 0) + seconds; },
+    // 英雄現在在檢視區裡的位置（0～1）：頭頂、脖子、腰、屁股下緣、腳底的高度，身體中線與半寬
+    bands() {
+      if (!width || !height) return null;
+      const bones = hero.bones, point = new THREE.Vector3();
+      const at = (x, y, z) => { point.set(x, y, z).project(camera); return { x: (point.x + 1) / 2, y: (1 - point.y) / 2 }; };
+      const world = bone => bone.getWorldPosition(new THREE.Vector3());
+      const neck = world(bones.neck_01), pelvis = world(bones.pelvis), chest = world(bones.spine_03);
+      hero.bounds.getSize(size);
+      const centre = at(pelvis.x, pelvis.y, pelvis.z);
+      const unit = Math.abs(at(1, 0, 0).x - at(0, 0, 0).x) || 1 / (camera.right - camera.left);
+      return {
+        // 頭很大的 Q 版身材：脖子骨頭在頭的模型裡面，頭與身體的分界取脖子往胸口 60% 的位置
+        x: centre.x, top: at(0, hero.bounds.max.y, 0).y, neck: at(0, neck.y + (chest.y - neck.y) * 0.6, 0).y,
+        rawNeck: at(0, neck.y, 0).y, chest: at(0, chest.y, 0).y, pelvis: centre.y,
+        waist: at(0, pelvis.y + (chest.y - pelvis.y) * 0.35, 0).y, hip: at(0, pelvis.y * 0.68, 0).y, feet: at(0, 0, 0).y,
+        perUnit: 1 / (camera.right - camera.left), wide: size.x, unit,
+      };
+    },
     setOrbit(enabled) { controls.autoRotate = enabled; },
     setStyle() {}, setHandOpen() {}, setSkeletonVisible() {}, setHandDetail() {},
     setAngle(angle) {
@@ -182,7 +200,7 @@ export function mountBattleArena(viewport, heroAppearance) {
   const enemyCache = new Map([[0, enemy.avatar]]);
   const impact = impactSprite();
   scene.add(impact.sprite);
-  let impactTime = 9, shake = 0, wordIndex = 0, width = 0, height = 0, viewHalf = 3.4;
+  let impactTime = 9, shake = 0, wordIndex = 0, width = 0, height = 0, viewHalf = 3.4, listener = null;
   const size = new THREE.Vector3();
 
   function burst(target, fill) {
@@ -213,6 +231,7 @@ export function mountBattleArena(viewport, heroAppearance) {
             other.t = 0;
             burst(other, unit.side === -1 ? "#ffd52e" : "#ff5a4a");
           }
+          listener?.(unit.action.hits ? "hit" : "miss", other === hero ? "hero" : "enemy");
         }
         if (unit.t > 0.58) unit.action = null;
       } else if (type === "hit") {
@@ -287,6 +306,17 @@ export function mountBattleArena(viewport, heroAppearance) {
     },
     finish(victory) { hero.state = victory ? "win" : "lose"; enemy.state = victory ? "lose" : "win"; },
     reset() { hero.state = enemy.state = "idle"; hero.action = enemy.action = null; },
+    // 出招碰到（或落空）的那一格會呼叫：handler("hit"｜"miss", "hero"｜"enemy" ← 挨打的那一方)
+    onImpact(handler) { listener = handler; },
+    // 某一方胸口現在在檢視區裡的位置（0～1），給飄出來的傷害數字用
+    screenPoint(who) {
+      const unit = who === "hero" ? hero : enemy;
+      // 取頭頂上方（數字往上飄，不蓋臉）
+      const head = unit.avatar.bones.Head.getWorldPosition(new THREE.Vector3());
+      const chest = unit.avatar.bones.spine_03.getWorldPosition(new THREE.Vector3());
+      const point = head.setY(head.y + (head.y - chest.y) * 2.1).project(camera);
+      return { x: (point.x + 1) / 2, y: (1 - point.y) / 2 };
+    },
     setPose() {}, setBaseline() {}, setAngle() {},
   };
 }

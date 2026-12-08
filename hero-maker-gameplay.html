@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="hero-maker-arena.css">
   <link rel="stylesheet" href="hero-maker-comic.css">
   <link rel="stylesheet" href="hero-maker-ux.css">
+  <link rel="stylesheet" href="hero-maker-v2.css">
   <script type="importmap">
     { "imports": { "three": "./assets/vendor/three-r160/three.module.min.js" } }
   </script>
@@ -50,7 +51,7 @@
       </nav>
 
       <section class="training-screen comic-training-screen" id="trainingScreen">
-        <div class="training-room comic-lab ux-room">
+        <div class="training-room comic-lab ux-room v2">
           <!-- 2026-12-07 UX 重作：每個資訊只出現一次、全部中文、裝飾拿掉；左＝英雄與這張牌，中＝英雄，右＝今天的狀態與按鈕 -->
           <aside class="assistant-clipboard hero-status-panel ux-panel ux-left">
             <div class="clipboard-clip">英雄</div>
@@ -73,7 +74,7 @@
           <section class="hero-training-zone" id="trainingZone" aria-label="可投資部位的英雄">
             <div class="turn-banner" id="turnBanner" hidden aria-live="assertive">
               <strong id="turnBannerTitle">你的回合</strong>
-              <span id="turnBannerDetail">抽 1 張牌・能量回滿</span>
+              <span id="turnBannerDetail">抽 2 張牌・能量回滿</span>
             </div>
 
             <div class="hero-art training-hero" id="trainingHero"></div>
@@ -92,6 +93,31 @@
               <!-- 落點：拿著牌的時候才出現，蓋在英雄身上的五個區塊；標籤放在區塊邊角，不蓋臉 -->
               <div class="drop-zones" id="hero3DTargets" role="group" aria-label="把卡牌放到部位"></div>
               <div class="hero-speech" id="heroSpeech" aria-live="polite"></div>
+              <!-- 2026-12-08 重作：畫面只留英雄＋精神、機器＋課表、套餐盤、手牌；其他想看才看 -->
+              <div class="spirit-bar" id="spiritBar" title="精神：扣到 0 今天的訓練就失敗">
+                <small>精神</small>
+                <div class="spirit-track"><u id="spiritGhost"></u><i id="spiritFill"></i></div>
+                <b id="spiritText">30 / 30</b>
+                <em id="braceBadge" title="撐住：擋掉這回合的扣精神，回合結束歸零">撐住 0</em>
+              </div>
+              <div class="machine" id="machinePanel">
+                <div class="machine-intent" id="machineIntent" title="這回合結束時，機器會扣你這麼多精神">
+                  <small id="machineMove">出招</small>
+                  <b id="incomingNumber">-3</b>
+                  <span id="incomingDetail"></span>
+                </div>
+                <div class="machine-body">
+                  <small class="machine-kicker">今天的訓練機器</small>
+                  <strong id="machineName"></strong>
+                  <div class="machine-bar" title="課表：打到 100 就練完，可以出戰"><i id="courseFill"></i><b id="courseText">0 / 100</b></div>
+                  <div class="machine-fit" id="machineFit"></div>
+                  <p id="machineStory"></p>
+                  <small id="machineNext"></small>
+                  <small id="machineFoe"></small>
+                </div>
+              </div>
+              <div class="meal-tray" id="mealTray"></div>
+              <button class="hero-info-button" id="heroInfoButton" type="button" aria-pressed="false">英雄資料</button>
               <!-- 下一步提示：一次只講一件事，放在檢視區下緣 -->
               <div class="ux-hint" id="uxHint" role="status"></div>
             </div>
@@ -107,13 +133,13 @@
             </div>
             <div class="energy-pips" id="energyPips" aria-label="剩餘能量"></div>
 
-            <div class="load-risk-axis ux-load" aria-label="訓練進度與事故風險">
+            <div class="load-risk-axis ux-load" aria-label="訓練進度">
               <div class="load-axis-label"><span>訓練進度</span><b><span id="loadAxisNumber">0</span> / 100</b></div>
               <div class="collision-track">
                 <i class="load-fill" id="loadFill"></i>
                 <i class="risk-fill" id="riskFill"></i>
               </div>
-              <small class="ux-load-note">滿 100 就出戰｜<span id="riskNumber">事故風險 0</span></small>
+              <small class="ux-load-note">滿 100 就出戰｜<span id="riskNumber"></span></small>
             </div>
 
             <div class="combo-readout ux-combo" id="comboReadout">
@@ -180,26 +206,26 @@
         <div class="battle-hud">
           <div class="fighter-hud hero-hud">
             <div>
-              <small>YOUR HERO</small>
+              <small>你的英雄</small>
               <strong id="battleHeroName">見習英雄</strong>
             </div>
-            <div class="hp-track"><i id="heroHpBar"></i></div>
-            <span><b id="heroHpText">0</b> HP</span>
+            <div class="hp-track"><u id="heroHpGhost"></u><i id="heroHpBar"></i></div>
+            <span><b id="heroHpText">0</b></span>
           </div>
 
           <div class="battle-round">
-            <small>AUTO BATTLE</small>
-            <strong id="battleRoundLabel">ROUND 1</strong>
+            <small>自動實戰</small>
+            <strong id="battleRoundLabel">第 1 天</strong>
             <span id="battleTimer">00:00</span>
           </div>
 
           <div class="fighter-hud enemy-hud">
             <div>
-              <small>WANTED MONSTER</small>
+              <small id="enemyTrait"></small>
               <strong id="enemyName">加班怪人</strong>
             </div>
-            <div class="hp-track"><i id="enemyHpBar"></i></div>
-            <span><b id="enemyHpText">0</b> HP</span>
+            <div class="hp-track"><u id="enemyHpGhost"></u><i id="enemyHpBar"></i></div>
+            <span><b id="enemyHpText">0</b></span>
           </div>
         </div>
 
@@ -212,9 +238,8 @@
           </div>
 
           <div class="action-callout" id="actionCallout">
-            <small>AUTO ACTION</small>
-            <strong>READY?</strong>
-            <span>戰鬥會依照你投資的部位自動選招</span>
+            <strong>開打！</strong>
+            <span>英雄會照你養出來的部位自己出招</span>
           </div>
 
           <div class="fight-side enemy-side">
@@ -261,7 +286,7 @@
 
       <div class="result-overlay" id="resultOverlay" hidden>
         <section class="result-card">
-          <span class="result-kicker" id="resultKicker">BATTLE RESULT</span>
+          <span class="result-kicker" id="resultKicker">實戰結束</span>
           <h2 id="resultTitle">勝利！</h2>
           <p id="resultSummary">英雄成功完成今天的實戰。</p>
           <p id="resultRunRecord"></p>
