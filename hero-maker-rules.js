@@ -781,6 +781,13 @@
   });
 
   const CARD_BY_ID = Object.fromEntries(CARDS.map(card => [card.id, card]));
+  // 升級版（休息站特訓）：同一張牌，課表進度 ×1.35，裝備／休息牌撐住再 +3。只放在查表裡，CARDS 還是原本那六十四張。
+  for (const card of CARDS) {
+    CARD_BY_ID[`${card.id}_up`] = { ...card, id: `${card.id}_up`, base: card.id, plus: true, name: `${card.name}＋`, training: Math.round((card.training || 0) * 1.35) };
+  }
+  // 痠痛：強敵和魔王塞給你的廢牌。打不出去，佔一張手牌，這場打完就消失。
+  CARD_BY_ID.sore = { id: "sore", group: "狀態", name: "痠痛", cost: 0, targets: [], status: true, recipeRole: "", training: 0, conditionText: "打不出去",
+    effect: {}, tags: [{ text: "佔一張手牌", kind: "bad" }], prompt: "好痠……這張先放著。", reaction: "", accent: "#6f7480" };
   const MAX_SPIRIT = 30;
 
   function createFreshParts() {
@@ -1015,8 +1022,8 @@
     return Object.entries(scores).sort((a, b) => b[1] - a[1])[0][0];
   }
   const EVENTS = {
-    injury_retreat: { title: "重傷閉關", text: "昨天那一戰傷得不輕，醫生說今天不准練身體。",
-      choices: [{ id: "study", label: "閉關研究", detail: "今天出的每一張牌，效果全部變成頭腦" },
+    injury_retreat: { title: "重傷閉關", text: "上一戰傷得不輕，醫生說下一場不准練身體。",
+      choices: [{ id: "study", label: "閉關研究", detail: "下一場出的每一張牌，效果全部變成頭腦" },
         { id: "push", label: "硬撐下去", detail: "照常訓練，但全身負荷 +1" }] },
     lab_accident: { title: "實驗室事故", text: "研究室的反應爐失控了，裡面還有人沒出來！",
       choices: [{ id: "rush", label: "衝進去救人", detail: "會被照到，身體起變化（變成什麼看你平常怎麼練）" },
@@ -1240,7 +1247,9 @@
   function getValidTargets(card, state) {
     return card.targets.filter(partId => {
       const part = state.parts[partId];
-      return !card.condition || card.condition(part, state);
+      if (card.condition && !card.condition(part, state)) return false;
+      // 身體格子：那個部位還放得下這塊積木才算
+      return !state.grid || gridPlacements(card, partId, state.grid).length > 0;
     });
   }
 
@@ -1370,7 +1379,7 @@
   // 舊的「事故風險」拿掉，換成看得到的兩件事：機器這回合的出招，以及你出的牌適不適合這台機器。
   const TRAIN = {
     GOAL: 100,
-    SCALE: 0.5, DRAW: 2, ENERGY_CAP: 3,             // 牌面訓練量換算成課表進度（調這個決定一天打幾回合）
+    SCALE: 0.5, DRAW: 5, ENERGY_CAP: 3,            // 牌面訓練量換算成課表進度（調這個決定一天打幾回合）
     WRONG_ORDER: 0.75,      // 沒照順序上菜
     MAIN: 1.25,             // 前菜之後的主菜
     SIDE: 1.1,              // 套餐進行中的配菜
@@ -1381,47 +1390,52 @@
     LIKE: 1.5,              // 這台機器適合的牌種：進度加成
     HATE_HIT: 3,            // 不適合的牌種：這回合多扣精神
     HATE: 0.75,
+    BRACE_KEEP: 6,          // 這回合沒用完的撐住，最多留這麼多到下一回合（大招前一回合先準備）
+    HAND_MAX: 10,           // 手牌上限：滿了就不再抽（牌留在牌庫，不會丟掉）
+    PLUS: 1.35,             // 升級過的牌：課表進度倍率
+    PLUS_BRACE: 3,          // 升級過的裝備／休息牌：撐住再多這麼多
   };
   // 四種牌各有一個固定的脾氣（顏色＝牌種）：
   const GROUP_KIT = {
     餐點: { tone: "red", heal: 1, note: "吃的：精神 +1" },
     訓練: { tone: "blue", hit: 1, push: 1.2, note: "操的：進度高，但這回合多扣 1 精神" },
-    裝置: { tone: "yellow", brace: 3, note: "裝備：撐住 3（擋掉這回合 3 點扣精神）" },
-    恢復: { tone: "white", brace: 6, note: "休息：撐住 6（擋掉這回合 6 點扣精神）" },
+    裝置: { tone: "yellow", brace: 3, note: "裝備：撐住 3（擋掉 3 點扣精神，沒用完的留到下一回合）" },
+    恢復: { tone: "white", brace: 6, note: "休息：撐住 6（擋掉 6 點扣精神，沒用完的留到下一回合）" },
+    狀態: { tone: "gray", note: "機器塞給你的：打不出去，佔一張手牌，這場打完就消失" },
   };
   // 十天十台機器。part＝這台機器操哪個部位（回合結束該部位負荷會上升，負荷高的部位有些牌放不上去）
   // likes／hates＝適合／不適合的牌種。moves＝出招循環，big 是提前一回合預告的大招。
   const MACHINES = [
-    { name: "高速跑步機", part: "legs", likes: "餐點", hates: null,
+    { id: "treadmill", name: "高速跑步機", part: "legs", likes: "餐點", hates: null,
       story: "第一天先測體能。跑步機不會等人，吃飽了再上去比較撐得住喔。",
-      moves: [["加速", 5], ["爬坡", 6], ["全速衝刺", 12, true]] },
-    { name: "超重沙包", part: "arms", likes: "訓練", hates: "裝置",
+      moves: [["加速", 3], ["爬坡", 3], ["全速衝刺", 12, true]] },
+    { id: "sandbag", name: "超重沙包", part: "arms", likes: "訓練", hates: "裝置",
       story: "這顆沙包比你還重，打它只能靠自己的拳頭，戴護具它不認帳。",
-      moves: [["反彈", 5], ["連續反彈", 6], ["整顆盪回來", 13, true]] },
-    { name: "速讀翻頁機", part: "head", likes: "恢復", hates: "訓練",
+      moves: [["反彈", 3], ["連續反彈", 4], ["整顆盪回來", 14, true]] },
+    { id: "page_flipper", name: "速讀翻頁機", part: "head", likes: "恢復", hates: "訓練",
       story: "一秒翻十頁，硬記只會頭痛。先讓腦袋休息，才讀得進去啦。",
-      moves: [["翻頁", 5], ["倒著翻", 6], ["整本抽考", 12, true]] },
-    { name: "清晨五點鈴", part: "head", likes: "餐點", hates: "裝置",
+      moves: [["翻頁", 4], ["倒著翻", 4], ["整本抽考", 15, true]] },
+    { id: "alarm_bell", name: "清晨五點鈴", part: "head", likes: "餐點", hates: "裝置",
       story: "明天的對手專挑睡不飽的人下手，所以今天五點就把你叫起來了，先吃早餐吧。",
-      moves: [["第一聲鈴", 6], ["貪睡被抓到", 7], ["掀棉被", 13, true]] },
-    { name: "逆向輸送帶", part: "legs", likes: "裝置", hates: "餐點",
+      moves: [["第一聲鈴", 5], ["貪睡被抓到", 6], ["掀棉被", 17, true]] },
+    { id: "conveyor", name: "逆向輸送帶", part: "legs", likes: "裝置", hates: "餐點",
       story: "地板一直往後跑。吃太飽上去會吐，穿對鞋子才站得穩。",
-      moves: [["倒退", 5], ["忽快忽慢", 6], ["整條加速", 13, true]] },
-    { name: "低溫耐力室", part: "core", likes: "餐點", hates: "恢復",
+      moves: [["倒退", 4], ["忽快忽慢", 5], ["整條加速", 17, true]] },
+    { id: "cold_room", name: "低溫耐力室", part: "core", likes: "餐點", hates: "恢復",
       story: "零下二十度，在裡面睡著就輸了。肚子裡有熱的東西才撐得久。",
-      moves: [["降溫", 6], ["結霜", 7], ["暴風雪", 14, true]] },
-    { name: "全身鏡體態室", part: "butt", likes: "訓練", hates: "餐點",
+      moves: [["降溫", 5], ["結霜", 6], ["暴風雪", 18, true]] },
+    { id: "mirror_room", name: "全身鏡體態室", part: "butt", likes: "訓練", hates: "餐點",
       story: "四面都是鏡子，每個角度都躲不掉。今天只能練，嘴巴先閉起來。",
-      moves: [["正面照", 6], ["側面照", 6], ["三百六十度旋轉台", 13, true]] },
-    { name: "抽考閃卡機", part: "head", likes: "恢復", hates: "裝置",
+      moves: [["正面照", 5], ["側面照", 5], ["三百六十度旋轉台", 17, true]] },
+    { id: "flashcard", name: "抽考閃卡機", part: "head", likes: "恢復", hates: "裝置",
       story: "閃卡一張比一張快，不准帶小抄。腦袋清楚的時候答得最準。",
-      moves: [["閃卡", 6], ["倒數三秒", 7], ["全部重考", 14, true]] },
-    { name: "羞恥姿勢攝影棚", part: "butt", likes: "裝置", hates: "訓練",
+      moves: [["閃卡", 5], ["倒數三秒", 6], ["全部重考", 18, true]] },
+    { id: "photo_studio", name: "羞恥姿勢攝影棚", part: "butt", likes: "裝置", hates: "訓練",
       story: "擺好姿勢不准動，攝影師說這樣才上相。有道具撐著會輕鬆很多。",
-      moves: [["定格", 6], ["再低一點", 7], ["連拍一百張", 14, true]] },
-    { name: "畢業總驗收", part: "core", likes: "訓練", hates: "恢復",
-      story: "最後一天，前九天的機器一次全部開起來。沒有時間休息了，上吧。",
-      moves: [["全機啟動", 7], ["輪番上陣", 8], ["總驗收", 15, true]] },
+      moves: [["定格", 5], ["再低一點", 6], ["連拍一百張", 18, true]] },
+    { id: "final_exam", name: "畢業總驗收", part: "core", likes: "訓練", hates: "恢復",
+      story: "畢業前的最後一關，一路練過的機器一次全部開起來。沒有時間休息了，上吧。",
+      moves: [["全機啟動", 6], ["輪番上陣", 7], ["總驗收", 19, true]] },
   ];
   const machineForDay = day => MACHINES[(Math.max(1, day) - 1) % MACHINES.length];
   function machineIntent(day, turn) {
@@ -1430,6 +1444,18 @@
     // 每打完一輪出招，機器再兇一點：拖愈久愈痛
     const lap = Math.floor((Math.max(1, turn) - 1) / moves.length);
     return { name, damage: damage + lap * 2, big, partId: machine.part, strain: big ? 2 : 1 };
+  }
+  // 爬塔：對手記在 state.foe（哪台機器、一般／強敵／魔王、出招倍率）。強敵和魔王多一招「塞滿行程」：塞一張痠痛到你的棄牌堆。
+  const MACHINE_BY_ID = Object.fromEntries(MACHINES.map(machine => [machine.id, machine]));
+  const machineOf = state => MACHINE_BY_ID[state?.foe?.id] || MACHINES[0];
+  function foeIntent(state, turn = state.assistantTurn) {
+    const foe = state.foe || {}, machine = machineOf(state), base = machine.moves;
+    const moves = foe.kind === "elite" || foe.kind === "boss"
+      ? [base[0], ["塞滿行程", base[0][1], false, true], base[1], base[2]] : base;
+    const index = Math.max(1, turn) - 1;
+    const [name, damage, big = false, clog = false] = moves[index % moves.length];
+    const lap = Math.floor(index / moves.length);
+    return { name, damage: Math.round(damage * (foe.scale || 1)) + lap * 3, big, clog, partId: machine.part, strain: big ? 2 : 1 };
   }
 
   function shuffleCards(items) {
@@ -1462,9 +1488,101 @@
     return [...shuffleCards(opening), ...deck];
   }
 
+  // ── 身體格子（2026-12-08）：英雄今天的身體容量。每張牌是一塊積木，要放進對應部位的格子。──
+  // 每天清空；某個部位排到一格不剩＝「練滿」，那個部位的招式熟練 +1，熟練到 GRID.ULTIMATE 就學會大招。
+  const GRID_ROWS = [
+    "..HH..",
+    "..HH..",
+    "ACCCCA",
+    "ACCCCA",
+    "ABBBBA",
+    ".LLLL.",
+    ".LLLL.",
+  ];
+  const GRID_KEY = { H: "head", A: "arms", C: "core", B: "butt", L: "legs" };
+  const GRID = {
+    rows: GRID_ROWS.length, cols: GRID_ROWS[0].length,
+    FULL_PROGRESS: 8,       // 練滿一個部位：課表進度
+    FULL_SPIRIT: 2,         // 練滿一個部位：回精神
+    LINK_PROGRESS: 3,       // 跟同屬性的積木相鄰：每一塊多一點進度（最多算兩塊）
+    EXTRA: 1,               // 積木格數＝費用＋這個數
+    ULTIMATE: 3,            // 同一個部位練滿這麼多次，那個部位的招式升級成大招
+    partAt: (row, col) => GRID_KEY[GRID_ROWS[row]?.[col]] || null,
+  };
+  const PART_CELLS = Object.fromEntries(ALL_PARTS.map(partId => [partId, []]));
+  GRID_ROWS.forEach((line, row) => [...line].forEach((mark, col) => { if (GRID_KEY[mark]) PART_CELLS[GRID_KEY[mark]].push([row, col]); }));
+  // 積木形狀：格數＝費用＋1（配菜是小塊，格數＝費用，最少 1 格）
+  const SHAPES = {
+    1: [[[0, 0]]],
+    2: [[[0, 0], [0, 1]]],
+    3: [[[0, 0], [0, 1], [0, 2]], [[0, 0], [1, 0], [1, 1]]],
+    4: [[[0, 0], [0, 1], [1, 0], [1, 1]], [[0, 0], [1, 0], [2, 0], [2, 1]], [[0, 0], [0, 1], [0, 2], [1, 1]], [[0, 0], [0, 1], [0, 2], [0, 3]]],
+  };
+  const normalizeCells = cells => {
+    const top = Math.min(...cells.map(cell => cell[0])), left = Math.min(...cells.map(cell => cell[1]));
+    return cells.map(([row, col]) => [row - top, col - left]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  };
+  const rotationsOf = shape => {
+    const seen = new Set(), list = [];
+    let cells = shape;
+    for (let turn = 0; turn < 4; turn += 1) {
+      const normal = normalizeCells(cells), key = JSON.stringify(normal);
+      if (!seen.has(key)) { seen.add(key); list.push(normal); }
+      cells = cells.map(([row, col]) => [col, -row]);
+    }
+    return list;
+  };
+  const cellKey = (row, col) => `${row},${col}`;
+  const takenCells = grid => new Set((grid || []).flatMap(piece => piece.cells.map(([row, col]) => cellKey(row, col))));
+  // 這個形狀在某個部位還能怎麼放（所有旋轉、所有位置）
+  function shapePlacements(shape, partId, grid) {
+    const taken = takenCells(grid), region = new Set(PART_CELLS[partId].map(([row, col]) => cellKey(row, col)));
+    const list = [], seen = new Set();
+    for (const cells of rotationsOf(shape)) {
+      for (const [row, col] of PART_CELLS[partId]) {
+        const placed = cells.map(([r, c]) => [row + r, col + c]);
+        if (!placed.every(([r, c]) => region.has(cellKey(r, c)) && !taken.has(cellKey(r, c)))) continue;
+        const key = JSON.stringify(placed);
+        if (!seen.has(key)) { seen.add(key); list.push(placed); }
+      }
+    }
+    return list;
+  }
+  const SHAPE_OF = {};
+  function cardShape(card) {
+    if (SHAPE_OF[card.id]) return SHAPE_OF[card.id];
+    // 配菜和讀書的牌（長頭腦）是小塊：格數＝費用。頭只有 4 格，讀書路線才塞得下
+    const small = card.recipeRole === "配菜" || (card.effect?.brain || 0) > 0;
+    const size = clamp(small ? card.cost : card.cost + GRID.EXTRA, 1, 4);
+    const options = SHAPES[size].filter(shape => card.targets.some(partId => shapePlacements(shape, partId, []).length));
+    const seed = [...card.id].reduce((total, letter) => total + letter.charCodeAt(0), 0);
+    return (SHAPE_OF[card.id] = options[seed % options.length] || SHAPES[1][0]);
+  }
+  const gridPlacements = (card, partId, grid) => shapePlacements(cardShape(card), partId, grid);
+  const cardElements = card => Object.keys(card.effect?.elements || {});
+  // 這塊積木放在這裡會怎樣：練滿了哪個部位、跟幾塊同屬性的積木相鄰
+  function previewGridPlacement(state, card, partId, cells) {
+    const grid = state.grid || [], taken = takenCells(grid);
+    cells.forEach(([row, col]) => taken.add(cellKey(row, col)));
+    const full = PART_CELLS[partId].every(([row, col]) => taken.has(cellKey(row, col))) && !(state.gridDone || {})[partId];
+    const mine = cardElements(card), near = new Set();
+    if (mine.length) {
+      grid.forEach((piece, index) => {
+        if (!piece.elements.some(element => mine.includes(element))) return;
+        const touches = piece.cells.some(([r, c]) => cells.some(([row, col]) => Math.abs(r - row) + Math.abs(c - col) === 1));
+        if (touches) near.add(index);
+      });
+    }
+    const links = Math.min(2, near.size);
+    return { full, links, progress: (full ? GRID.FULL_PROGRESS : 0) + links * GRID.LINK_PROGRESS, heal: full ? GRID.FULL_SPIRIT : 0 };
+  }
+  const freshMastery = () => Object.fromEntries(ALL_PARTS.map(partId => [partId, 0]));
+
   // 這張牌現在打出去會怎樣（不改任何東西，畫面預覽和實際結算都用它）
-  function previewTrainingCard(card, tray, day) {
-    const machine = machineForDay(day), kit = GROUP_KIT[card.group] || {};
+  function previewTrainingCard(card, tray, ctx) {
+    // ctx＝整個 state（爬塔：看 state.foe 和道具）；舊工具傳天數也還能用
+    const state = ctx && typeof ctx === "object" ? ctx : null, relics = state?.run?.relics || [];
+    const machine = state ? machineOf(state) : machineForDay(ctx), kit = GROUP_KIT[card.group] || {};
     const has = role => tray.some(item => item.role === role);
     const sides = Math.min(2, tray.filter(item => item.role === "配菜").length);
     const role = card.recipeRole;
@@ -1479,34 +1597,65 @@
       else { multiplier = TRAIN.WRONG_ORDER; order = "wrong"; }
     }
     const fit = machine.likes === card.group ? "like" : machine.hates === card.group ? "hate" : null;
-    const fitScale = fit === "like" ? TRAIN.LIKE : fit === "hate" ? TRAIN.HATE : 1;
+    const fitScale = fit === "like" ? TRAIN.LIKE + (relics.includes("magnet") ? 0.3 : 0) : fit === "hate" ? TRAIN.HATE : 1;
+    // 道具：蛋白粉（每場第一張訓練牌 +6）、計步器（這回合第 3 張牌撐住 +3）、套餐筆記（吃完多抽 1）
+    const protein = relics.includes("protein") && card.group === "訓練" && !state?.fightFlags?.protein;
+    const third = relics.includes("pedometer") && (state?.cardsThisTurn || 0) === 2;
     return {
-      role, order, multiplier, completes, trayAfter, fit, tone: kit.tone || "red",
-      progress: Math.round((card.training || 0) * TRAIN.SCALE * multiplier * fitScale * (kit.push || 1)),
-      brace: kit.brace || 0,
+      role, order, multiplier, completes, trayAfter, fit, tone: kit.tone || "red", protein,
+      progress: Math.round((card.training || 0) * TRAIN.SCALE * multiplier * fitScale * (kit.push || 1)) + (protein ? 6 : 0),
+      brace: (kit.brace || 0) + (kit.brace && card.plus ? TRAIN.PLUS_BRACE : 0) + (third ? 3 : 0),
       hit: (kit.hit || 0) + (fit === "hate" ? TRAIN.HATE_HIT : 0),
       heal: (kit.heal || 0) + (completes ? TRAIN.FINISH_SPIRIT : 0),
-      draws: completes ? TRAIN.FINISH_DRAW : 0,
+      draws: completes ? TRAIN.FINISH_DRAW + (relics.includes("notebook") ? 1 : 0) : 0,
     };
   }
 
   // 這回合結束會扣多少精神：機器出招＋不適合的牌多扣的－撐住
   function trainingIncoming(state) {
-    const intent = machineIntent(state.day, state.assistantTurn);
+    const intent = state.foe ? foeIntent(state) : machineIntent(state.day, state.assistantTurn);
     const raw = intent.damage + (state.hit || 0);
     return { intent, base: intent.damage, hit: state.hit || 0, brace: state.brace || 0, total: Math.max(0, raw - (state.brace || 0)) };
   }
 
   // 出一張牌（只算數字；動畫、抽牌由呼叫的人做）。回傳這張牌的結算。
-  function playTrainingCard(state, card, partId) {
-    const result = previewTrainingCard(card, state.combo, state.day);
-    state.energy = clamp(state.energy - card.cost, 0, 5);
+  function playTrainingCard(state, card, partId, cells) {
+    const result = previewTrainingCard(card, state.combo, state.foe ? state : state.day);
+    const top = state.maxMorale || MAX_SPIRIT, goal = state.goal || TRAIN.GOAL;
+    if (result.protein) state.fightFlags = { ...(state.fightFlags || {}), protein: true };
+    state.cardsThisTurn = (state.cardsThisTurn || 0) + 1;
+    // 爬塔：牌從手上進棄牌堆；精神喊話（能量／精神／抽牌）也在這裡結算
+    const held = state.foe ? state.hand.indexOf(card.id) : -1;
+    if (held >= 0) { state.hand.splice(held, 1); state.discard.push(card.id); }
+    if (state.foe && card.spiritShout) {
+      if (card.spiritShout.energy) state.energy += card.spiritShout.energy;
+      result.heal += card.spiritShout.spirit || 0;
+      result.draws += card.spiritShout.draw || 0;
+    }
+    if (state.grid) {
+      // 沒指定放哪就放第一個放得下的位置
+      const spot = cells || gridPlacements(card, partId, state.grid)[0];
+      if (spot) {
+        const placed = previewGridPlacement(state, card, partId, spot);
+        state.grid.push({ cardId: card.id, partId, cells: spot, tone: result.tone, elements: cardElements(card) });
+        result.grid = placed;
+        result.progress += placed.progress;
+        result.heal += placed.heal;
+        if (placed.full) {
+          state.gridDone = { ...(state.gridDone || {}), [partId]: true };
+          state.mastery = { ...freshMastery(), ...(state.mastery || {}) };
+          state.mastery[partId] += 1;
+        }
+      }
+    }
+    state.energy = clamp(state.energy - card.cost, 0, 9);
     state.combo = result.trayAfter.map(item => item.cardId ? item : { ...item, cardId: card.id, partId });
     state.comboMultiplier = result.multiplier;
-    state.load = clamp(state.load + result.progress, 0, TRAIN.GOAL);
+    state.load = clamp(state.load + result.progress, 0, goal);
     state.brace = (state.brace || 0) + result.brace;
     state.hit = (state.hit || 0) + result.hit;
-    if (result.heal) state.morale = clamp(state.morale + result.heal, 0, MAX_SPIRIT);
+    if (result.heal) state.morale = clamp(state.morale + result.heal, 0, top);
+    if (state.foe && result.draws) result.drawn = drawCards(state, result.draws);
     applyCardEffect(state.parts[partId], state.studyDay ? studyEffect(card.effect) : card.effect);
     trackDiet(state.parts[partId], card);
     return result;
@@ -1515,12 +1664,25 @@
   // 結束回合：機器出招、被操的部位負荷上升、進下一回合。回傳這回合實際扣了多少。
   function endTrainingTurn(state) {
     const incoming = trainingIncoming(state);
-    state.morale = clamp(state.morale - incoming.total, 0, MAX_SPIRIT);
-    const part = state.parts[incoming.intent.partId];
-    part.strain = clamp(part.strain + incoming.intent.strain, 0, 6);
-    state.brace = 0;
+    state.morale = clamp(state.morale - incoming.total, 0, state.maxMorale || MAX_SPIRIT);
+    const left = Math.min(TRAIN.BRACE_KEEP, Math.max(0, incoming.brace - incoming.base - incoming.hit));
     state.hit = 0;
     state.risk = 0;
+    if (state.foe) {
+      // 爬塔：撐住不留（有護腰才留）、手牌全丟、機器塞牌；抽新的一手由呼叫的人用 drawCards 做
+      const relics = state.run?.relics || [];
+      state.brace = relics.includes("belt") ? left : 0;
+      state.discard.push(...state.hand.splice(0));
+      if (incoming.intent.clog) state.discard.push("sore");
+      state.cardsThisTurn = 0;
+      if (state.morale > 0) {
+        state.assistantTurn += 1;
+        state.energy = state.maxEnergy;
+        if (relics.includes("towel")) state.brace += 2;
+      }
+      return incoming;
+    }
+    state.brace = left;
     if (state.morale > 0) {
       state.assistantTurn += 1;
       state.maxEnergy = Math.min(TRAIN.ENERGY_CAP, 2 + state.assistantTurn);
@@ -1529,11 +1691,372 @@
     return incoming;
   }
 
+  // ══ 爬塔（2026-12-08）：三幕分岔地圖、固定牌組、血量跨關、打完挑獎勵、休息／商店／強敵／魔王、道具與飲料 ══
+  const RUN = {
+    ACTS: 3, ROWS: 7, COLS: 4, PATHS: 3,
+    HP: 70, GOLD: 50, DRAW: TRAIN.DRAW, ENERGY: 3, POTIONS: 2,
+    GOAL: [55, 80, 105], GOAL_ROW: 3, ELITE_GOAL: 1.35, BOSS_GOAL: 1.9,
+    DAMAGE: [1, 1.1, 1.3], ELITE_DMG: 1.25, BOSS_DMG: 1.35,
+    REST_HEAL: 0.3, REMOVE_COST: 50, REMOVE_STEP: 25,
+    STRAIN_REST: 3,          // 每場打完全身負荷退這麼多
+    SHOWDOWN_DAY: [3, 6, 10], // 每幕魔王之後的實戰，怪人強度對應原本第幾天
+  };
+  const ACT_FOES = [
+    { normal: ["treadmill", "sandbag", "page_flipper"], elite: "alarm_bell", boss: "conveyor" },
+    { normal: ["cold_room", "mirror_room", "alarm_bell"], elite: "flashcard", boss: "photo_studio" },
+    { normal: ["flashcard", "conveyor", "cold_room", "mirror_room"], elite: "photo_studio", boss: "final_exam" },
+  ];
+  const STARTER_DECK = ["chili_menu", "mud_mask", "ice_bath", "ice_bath", "static_patch", "punch_bag", "frog_jump", "stone_skin", "frozen_pepper", "crystal_helmet"];
+  const RELICS = {
+    thermos: { name: "保溫瓶", text: "每場開打：精神 +3" },
+    belt: { name: "護腰", text: "回合結束沒用完的撐住，最多留 6 點到下一回合" },
+    alarm: { name: "鬧鐘", text: "每場第一回合多抽 2 張" },
+    protein: { name: "蛋白粉", text: "每場第一張訓練牌：課表 +6" },
+    pedometer: { name: "計步器", text: "每回合出到第 3 張牌：撐住 +3" },
+    snack: { name: "能量棒", text: "每場第一回合：能量 +1" },
+    notebook: { name: "套餐筆記", text: "吃完一整套：再多抽 1 張" },
+    socks: { name: "幸運襪", text: "每場打贏：贊助金多 8" },
+    towel: { name: "厚毛巾", text: "每回合開始：撐住 +2" },
+    magnet: { name: "磁力貼", text: "適合這台機器的牌：加成從 1.5 倍變 1.8 倍" },
+    trophy: { name: "舊獎盃", text: "拿到時：精神上限 +8" },
+    icepack: { name: "冰敷袋", text: "每場打贏：精神 +3" },
+    vest: { name: "加壓背心", boss: true, text: "每回合能量 +1；每場開打塞一張「痠痛」" },
+    megaphone: { name: "教練大聲公", boss: true, text: "每回合多抽 1 張；拿到時精神上限 -6" },
+    dietitian: { name: "隨隊營養師", boss: true, text: "每場開打：精神 +5、撐住 +6" },
+  };
+  const POTIONS = {
+    sports: { name: "運動飲料", text: "精神 +10", anytime: true },
+    spark: { name: "提神飲", text: "這回合能量 +2" },
+    shake: { name: "蛋白奶昔", text: "撐住 +12" },
+    refill: { name: "快充果凍", text: "抽 3 張牌" },
+  };
+  const pick = list => list[Math.floor(Math.random() * list.length)];
+  const between = (low, high) => low + Math.floor(Math.random() * (high - low + 1));
+  const baseId = id => CARD_BY_ID[id]?.base || id;
+  const PAYOFF = ["deep_freeze", "magma_core", "thunder_shower"];
+  // 稀有度：費用 3 或要先有屬性才打得出去的＝大招（稀有）；收尾、喊話、訓練量高的＝進階；其他＝基本
+  function rarityOf(card) {
+    if (card.status) return "status";
+    if (card.cost >= 3 || PAYOFF.includes(baseId(card.id))) return "rare";
+    if (card.recipeRole === "收尾" || card.spiritShout || (card.training || 0) >= 24 || (card.effect?.brain || 0) > 0) return "uncommon";
+    return "common";
+  }
+  const cardPool = level => CARDS.filter(card => (card.unlock ?? 0) <= level);
+  function rollCards(count, weights, level = 0, taken = []) {
+    const pool = cardPool(level), result = [];
+    for (let guard = 0; result.length < count && guard < 200; guard += 1) {
+      const roll = Math.random() * (weights.common + weights.uncommon + weights.rare);
+      const rarity = roll < weights.common ? "common" : roll < weights.common + weights.uncommon ? "uncommon" : "rare";
+      const options = pool.filter(card => rarityOf(card) === rarity && !result.includes(card.id) && !taken.includes(card.id));
+      if (options.length) result.push(pick(options).id);
+    }
+    return result;
+  }
+  const freeRelics = (run, boss = false) => Object.keys(RELICS).filter(id => Boolean(RELICS[id].boss) === boss && !run.relics.includes(id));
+  function gainRelic(state, id) {
+    if (!RELICS[id] || state.run.relics.includes(id)) return;
+    state.run.relics.push(id);
+    if (id === "trophy") { state.maxMorale += 8; state.morale += 8; }
+    if (id === "megaphone") { state.maxMorale -= 6; state.morale = clamp(state.morale, 1, state.maxMorale); }
+  }
+
+  // 地圖：ROWS 排、每排最多 COLS 個點，PATHS 條路往上走（不交叉）。第 0 排一定是訓練、中間一排寶箱、最後一排休息，再上去是魔王。
+  function buildMap() {
+    const rows = RUN.ROWS, cols = RUN.COLS, grid = Array.from({ length: rows }, () => Array(cols).fill(null)), edges = [];
+    const crosses = (row, from, to) => edges.some(edge => edge[0] === row && ((edge[1] < from && edge[2] > to) || (edge[1] > from && edge[2] < to)));
+    const starts = [];
+    for (let path = 0; path < RUN.PATHS; path += 1) {
+      let col = between(0, cols - 1);
+      if (path === 1 && starts.includes(col)) col = (col + 2) % cols;
+      starts.push(col);
+      for (let row = 0; row < rows; row += 1) {
+        grid[row][col] ||= { id: `${row}-${col}`, row, col, type: "fight", next: [] };
+        if (row === rows - 1) break;
+        const options = [col - 1, col, col + 1].filter(next => next >= 0 && next < cols && !crosses(row, col, next));
+        const next = options.length ? pick(options) : col;
+        if (!grid[row][col].next.includes(`${row + 1}-${next}`)) grid[row][col].next.push(`${row + 1}-${next}`);
+        edges.push([row, col, next]);
+        col = next;
+      }
+    }
+    const nodes = grid.flat().filter(Boolean), byId = Object.fromEntries(nodes.map(node => [node.id, node]));
+    const parentsOf = node => nodes.filter(other => other.next.includes(node.id));
+    const any = [["fight", 40], ["event", 22], ["elite", 16], ["shop", 12], ["rest", 10]];
+    const roll = list => { let at = Math.random() * list.reduce((sum, item) => sum + item[1], 0); return list.find(item => (at -= item[1]) < 0)[0]; };
+    for (const node of nodes) {
+      if (node.row === 0) node.type = "fight";
+      else if (node.row === 1) node.type = Math.random() < 0.7 ? "fight" : "event";
+      else if (node.row === 3) node.type = "chest";
+      else if (node.row === rows - 1) node.type = "rest";
+      else {
+        const banned = new Set(parentsOf(node).map(parent => parent.type).filter(type => type !== "fight" && type !== "event"));
+        if (node.row === rows - 2) banned.add("rest");
+        let type = roll(any);
+        for (let guard = 0; banned.has(type) && guard < 8; guard += 1) type = roll(any);
+        node.type = banned.has(type) ? "fight" : type;
+      }
+      if (node.row === rows - 1) node.next = ["boss"];
+    }
+    // 每一幕至少一間商店、一個強敵
+    const free = nodes.filter(node => [2, 4, 5].includes(node.row));
+    for (const need of ["shop", "elite"]) {
+      if (nodes.some(node => node.type === need)) continue;
+      const spare = free.filter(node => node.type === "fight" || node.type === "event");
+      if (spare.length) pick(spare).type = need;
+    }
+    nodes.push({ id: "boss", row: rows, col: (cols - 1) / 2, type: "boss", next: [] });
+    return { nodes };
+  }
+  const nodeOf = (run, id) => run.map.nodes.find(node => node.id === id) || null;
+  // 現在可以走到哪幾個點
+  function openNodes(run) {
+    if (!run.at) return run.map.nodes.filter(node => node.row === 0).map(node => node.id);
+    return nodeOf(run, run.at)?.next ?? [];
+  }
+
+  function createRun(state, level = 0) {
+    state.run = { act: 1, map: buildMap(), at: null, visited: [], screen: "map", deck: [...STARTER_DECK], gold: RUN.GOLD,
+      relics: [], potions: [], removeCost: RUN.REMOVE_COST, reward: null, shop: null, event: null, lastFoe: null, lastEvent: null, level, fights: 0, elites: 0, bosses: 0 };
+    state.maxMorale = RUN.HP;
+    state.morale = RUN.HP;
+    state.foe = null;
+    state.goal = TRAIN.GOAL;
+    return state.run;
+  }
+
+  // 抽牌：牌庫空了就把棄牌洗回來；手牌滿了就停
+  function drawCards(state, count) {
+    let drawn = 0;
+    for (let index = 0; index < count; index += 1) {
+      if (state.hand.length >= TRAIN.HAND_MAX) break;
+      if (!state.drawPile.length) {
+        if (!state.discard.length) break;
+        state.drawPile = shuffleCards(state.discard);
+        state.discard = [];
+      }
+      state.hand.push(state.drawPile.shift());
+      drawn += 1;
+    }
+    return drawn;
+  }
+  const drawPerTurn = state => RUN.DRAW + (state.run?.relics.includes("megaphone") ? 1 : 0);
+
+  function startFight(state, node) {
+    const run = state.run, pool = ACT_FOES[run.act - 1], relics = run.relics;
+    const kind = node.type === "boss" ? "boss" : node.type === "elite" ? "elite" : "normal";
+    const normals = pool.normal.filter(id => id !== run.lastFoe);
+    const id = kind === "boss" ? pool.boss : kind === "elite" ? pool.elite : pick(normals.length ? normals : pool.normal);
+    if (kind === "normal") run.lastFoe = id;
+    state.foe = { id, kind, scale: RUN.DAMAGE[run.act - 1] * (kind === "boss" ? RUN.BOSS_DMG : kind === "elite" ? RUN.ELITE_DMG : 1) };
+    state.goal = Math.round((RUN.GOAL[run.act - 1] + node.row * RUN.GOAL_ROW) * (kind === "boss" ? RUN.BOSS_GOAL : kind === "elite" ? RUN.ELITE_GOAL : 1));
+    Object.assign(state, { load: 0, assistantTurn: 1, brace: 0, hit: 0, risk: 0, combo: [], comboMultiplier: 1, comboName: "等待前菜",
+      trainingResolved: false, trainingOutcome: null, playedCount: 0, cardsThisTurn: 0, fightFlags: {}, grid: null, gridDone: {}, hand: [], discard: [] });
+    state.drawPile = shuffleCards(run.deck);
+    if (relics.includes("vest")) state.drawPile.splice(between(0, state.drawPile.length), 0, "sore");
+    state.maxEnergy = RUN.ENERGY + (relics.includes("vest") ? 1 : 0);
+    state.energy = state.maxEnergy + (relics.includes("snack") ? 1 : 0);
+    if (relics.includes("thermos")) state.morale = clamp(state.morale + 3, 0, state.maxMorale);
+    if (relics.includes("dietitian")) { state.morale = clamp(state.morale + 5, 0, state.maxMorale); state.brace += 6; }
+    if (relics.includes("towel")) state.brace += 2;
+    drawCards(state, drawPerTurn(state) + (relics.includes("alarm") ? 2 : 0));
+    run.screen = "fight";
+  }
+
+  // 打贏：負荷退一點、道具回血，然後開獎勵
+  function winFight(state) {
+    const run = state.run, node = nodeOf(run, run.at), relics = run.relics, kind = state.foe?.kind || "normal";
+    ALL_PARTS.forEach(id => { state.parts[id].strain = clamp(state.parts[id].strain - RUN.STRAIN_REST, 0, 6); });
+    if (relics.includes("icepack")) state.morale = clamp(state.morale + 3, 0, state.maxMorale);
+    state.studyDay = false;
+    run.fights += 1;
+    if (kind === "elite") run.elites += 1;
+    if (kind === "boss") run.bosses = (run.bosses || 0) + 1;
+    const gold = (kind === "boss" ? between(55, 65) : kind === "elite" ? between(28, 36) : between(12, 18)) + (relics.includes("socks") ? 8 : 0);
+    const weights = kind === "boss" ? { common: 0, uncommon: 0, rare: 1 } : kind === "elite" ? { common: 40, uncommon: 42, rare: 18 } : { common: 58, uncommon: 34, rare: 8 };
+    const spare = freeRelics(run);
+    run.reward = {
+      kind, gold, goldTaken: false, cards: rollCards(3, weights, run.level), cardTaken: false,
+      relic: kind === "elite" && spare.length ? pick(spare) : null, relicTaken: false,
+      potion: Math.random() < (kind === "normal" ? 0.35 : 0.6) ? pick(Object.keys(POTIONS)) : null, potionTaken: false,
+      bossRelics: null,
+    };
+    run.screen = "reward";
+    return run.reward;
+  }
+  function openChest(state) {
+    const run = state.run, spare = freeRelics(run);
+    run.reward = { kind: "chest", gold: between(20, 30), goldTaken: false, cards: [], cardTaken: true,
+      relic: spare.length ? pick(spare) : null, relicTaken: false, potion: null, potionTaken: false, bossRelics: null };
+    run.screen = "reward";
+  }
+  // 拿獎勵：what＝gold／relic／potion／card（card 要帶牌的 id）／skip（不拿牌）／boss（帶道具 id）
+  function takeReward(state, what, id) {
+    const run = state.run, reward = run.reward;
+    if (!reward) return false;
+    if (what === "gold" && !reward.goldTaken) { run.gold += reward.gold; reward.goldTaken = true; return true; }
+    if (what === "relic" && reward.relic && !reward.relicTaken) { gainRelic(state, reward.relic); reward.relicTaken = true; return true; }
+    if (what === "potion" && reward.potion && !reward.potionTaken) {
+      if (run.potions.length >= RUN.POTIONS) return false;
+      run.potions.push(reward.potion); reward.potionTaken = true; return true;
+    }
+    if (what === "card" && !reward.cardTaken && reward.cards.includes(id)) { run.deck.push(id); reward.cardTaken = true; return true; }
+    if (what === "skip" && !reward.cardTaken) { reward.cardTaken = true; return true; }
+    if (what === "boss" && reward.bossRelics?.includes(id)) { gainRelic(state, id); reward.bossRelics = null; return true; }
+    return false;
+  }
+  // 魔王之後的實戰打完：贏了回血＋三選一魔王道具；輸了扣血、沒有道具
+  function afterShowdown(state, victory) {
+    const run = state.run;
+    if (victory) {
+      state.morale = clamp(state.morale + Math.ceil(state.maxMorale * 0.3), 0, state.maxMorale);
+      const spare = freeRelics(run, true);
+      if (run.reward && run.act < RUN.ACTS) run.reward.bossRelics = spare.sort(() => Math.random() - 0.5).slice(0, 3);
+    } else state.morale = Math.max(1, state.morale - Math.ceil(state.maxMorale * 0.2));
+  }
+  // 這一幕結束，進下一幕（回傳 false＝整輪打完了）
+  function nextAct(state) {
+    const run = state.run;
+    if (run.act >= RUN.ACTS) return false;
+    Object.assign(run, { act: run.act + 1, map: buildMap(), at: null, visited: [], reward: null, screen: "map", lastFoe: null });
+    return true;
+  }
+  // 走到地圖上的一個點
+  function enterNode(state, nodeId) {
+    const run = state.run;
+    if (!openNodes(run).includes(nodeId)) return null;
+    const node = nodeOf(run, nodeId);
+    run.at = nodeId;
+    run.visited.push(nodeId);
+    if (node.type === "fight" || node.type === "elite" || node.type === "boss") startFight(state, node);
+    else if (node.type === "chest") openChest(state);
+    else if (node.type === "rest") run.screen = "rest";
+    else if (node.type === "shop") { run.shop = makeShop(state); run.screen = "shop"; }
+    else if (node.type === "event") { run.event = rollRunEvent(state); run.screen = "event"; }
+    return node;
+  }
+  const leaveNode = state => { Object.assign(state.run, { screen: "map", reward: null, shop: null, event: null }); };
+
+  // 休息站：睡覺回血，或把一張牌升級
+  const restHeal = state => Math.ceil(state.maxMorale * RUN.REST_HEAL);
+  function restSleep(state) {
+    state.morale = clamp(state.morale + restHeal(state), 0, state.maxMorale);
+    ALL_PARTS.forEach(id => { state.parts[id].strain = 0; });
+  }
+  const canUpgrade = id => Boolean(CARD_BY_ID[id] && !CARD_BY_ID[id].plus && !CARD_BY_ID[id].status && CARD_BY_ID[`${id}_up`]);
+  function upgradeCard(state, index) {
+    const deck = state.run.deck;
+    if (!canUpgrade(deck[index])) return false;
+    deck[index] = `${deck[index]}_up`;
+    return true;
+  }
+  function removeCard(state, index) {
+    const deck = state.run.deck;
+    if (deck.length <= 5 || index < 0 || index >= deck.length) return false;
+    deck.splice(index, 1);
+    return true;
+  }
+
+  // 商店：牌、道具、飲料，還有「刪一張牌」（每刪一次變貴）
+  function makeShop(state) {
+    const run = state.run, price = { common: [38, 48], uncommon: [62, 78], rare: [115, 135] };
+    const ids = [...rollCards(2, { common: 70, uncommon: 30, rare: 0 }, run.level), ...rollCards(1, { common: 0, uncommon: 1, rare: 0 }, run.level), ...rollCards(1, { common: 0, uncommon: 0, rare: 1 }, run.level)];
+    const spare = freeRelics(run).sort(() => Math.random() - 0.5).slice(0, 2);
+    const drinks = Object.keys(POTIONS).sort(() => Math.random() - 0.5).slice(0, 2);
+    return {
+      cards: [...new Set(ids)].map(id => ({ id, price: between(...price[rarityOf(CARD_BY_ID[id])]), sold: false })),
+      relics: spare.map(id => ({ id, price: between(125, 155), sold: false })),
+      potions: drinks.map(id => ({ id, price: between(32, 42), sold: false })),
+      removed: false,
+    };
+  }
+  // kind＝card／relic／potion（index）或 remove（index＝牌組裡第幾張）
+  function buyShop(state, kind, index) {
+    const run = state.run, shop = run.shop;
+    if (!shop) return false;
+    if (kind === "remove") {
+      if (shop.removed || run.gold < run.removeCost || !removeCard(state, index)) return false;
+      run.gold -= run.removeCost; run.removeCost += RUN.REMOVE_STEP; shop.removed = true;
+      return true;
+    }
+    const item = shop[`${kind}s`]?.[index];
+    if (!item || item.sold || run.gold < item.price) return false;
+    if (kind === "potion" && run.potions.length >= RUN.POTIONS) return false;
+    run.gold -= item.price; item.sold = true;
+    if (kind === "card") run.deck.push(item.id);
+    if (kind === "relic") gainRelic(state, item.id);
+    if (kind === "potion") run.potions.push(item.id);
+    return true;
+  }
+  // 喝飲料（運動飲料隨時能喝，其他只能在打機器的時候）
+  function usePotion(state, index) {
+    const run = state.run, id = run.potions[index], fighting = run.screen === "fight" && !state.trainingResolved;
+    if (!POTIONS[id] || (!fighting && !POTIONS[id].anytime)) return null;
+    run.potions.splice(index, 1);
+    if (id === "sports") state.morale = clamp(state.morale + 10, 0, state.maxMorale);
+    if (id === "spark") state.energy += 2;
+    if (id === "shake") state.brace = (state.brace || 0) + 12;
+    if (id === "refill") drawCards(state, 3);
+    return id;
+  }
+
+  // 地圖上的問號：need＝選這個選項要多少贊助金；choose＝選完還要從牌組挑一張（remove 刪掉／upgrade 升級）
+  const RUN_EVENTS = {
+    sponsor: { title: "贊助商來訪", text: "飲料廠商想找英雄拍廣告，條件是今天陪他們站一整個下午。",
+      choices: [{ id: "shoot", label: "拍！", detail: "贊助金 +45，精神 -6" }, { id: "decline", label: "婉拒，回去睡覺", detail: "精神 +8" }] },
+    old_coach: { title: "退休老教練", text: "公園裡的老教練看了你兩眼，說你的姿勢全部都錯。",
+      choices: [{ id: "drill", label: "請他糾正", detail: "挑一張牌升級，精神 -5", choose: "upgrade" }, { id: "listen", label: "聽他講當年的故事", detail: "頭腦 +2" }] },
+    vending: { title: "故障的販賣機", text: "販賣機卡住了，裡面明明還有飲料。",
+      choices: [{ id: "kick", label: "踢它一腳", detail: "一半機會掉出一瓶飲料，另一半扭到腳：精神 -4" }, { id: "pay", label: "乖乖投錢", detail: "花 25 贊助金，拿一瓶飲料", need: 25 }, { id: "leave", label: "算了", detail: "什麼都不發生" }] },
+    declutter: { title: "置物櫃大掃除", text: "置物櫃塞到關不起來。助手說，東西少一點，要用的才找得到。",
+      choices: [{ id: "toss", label: "丟掉一張牌", detail: "從牌組挑一張拿掉", choose: "remove" }, { id: "keep", label: "全部留著，改練深蹲", detail: "精神上限 +4" }] },
+    ...EVENTS,
+  };
+  function rollRunEvent(state) {
+    if (!MUTATIONS.includes(state.parts.core?.mutation) && brainOf(state.parts) >= LAB_GATE && Math.random() < 0.45) return "lab_accident";
+    const list = ["sponsor", "old_coach", "vending", "declutter"];
+    if (state.morale < state.maxMorale * 0.5) list.push("injury_retreat");
+    return pick(list.filter(id => id !== state.run.lastEvent) );
+  }
+  // 選事件的選項。choose 類的選項要帶 index（牌組裡第幾張）。回傳 { message }，選不了回傳 null
+  function resolveRunEvent(state, choiceId, index) {
+    const run = state.run, eventId = run.event, info = RUN_EVENTS[eventId], choice = info?.choices.find(item => item.id === choiceId);
+    if (!choice || (choice.need && run.gold < choice.need)) return null;
+    let message = "";
+    if (EVENTS[eventId]) {
+      const result = resolveEvent(state.parts, eventId, choiceId);
+      state.studyDay = result.studyDay;
+      message = result.message.replace("今天出的牌", "下一場出的牌");
+    } else if (eventId === "sponsor") {
+      if (choiceId === "shoot") { run.gold += 45; state.morale = Math.max(1, state.morale - 6); message = "廣告拍完了，腳好酸。贊助金 +45，精神 -6。"; }
+      else { state.morale = clamp(state.morale + 8, 0, state.maxMorale); message = "睡了一個好覺。精神 +8。"; }
+    } else if (eventId === "old_coach") {
+      if (choiceId === "drill") {
+        if (!upgradeCard(state, index)) return null;
+        state.morale = Math.max(1, state.morale - 5); message = "被糾正了一整個下午，那張牌變強了。精神 -5。";
+      } else { state.parts.head.brain = clamp((state.parts.head.brain || 0) + 2, 0, 30); message = "故事很長，但好像學到了什麼。頭腦 +2。"; }
+    } else if (eventId === "vending") {
+      const drop = () => { if (run.potions.length < RUN.POTIONS) { const id = pick(Object.keys(POTIONS)); run.potions.push(id); return `掉出一瓶${POTIONS[id].name}！`; } return "掉出一瓶飲料，可是包包滿了。"; };
+      if (choiceId === "kick") { if (Math.random() < 0.5) message = drop(); else { state.morale = Math.max(1, state.morale - 4); message = "腳扭到了，販賣機沒事。精神 -4。"; } }
+      else if (choiceId === "pay") { run.gold -= 25; message = drop(); }
+      else message = "你決定不跟機器計較。";
+    } else if (eventId === "declutter") {
+      if (choiceId === "toss") { if (!removeCard(state, index)) return null; message = "置物櫃終於關得起來了。牌組少一張。"; }
+      else { state.maxMorale += 4; state.morale += 4; message = "深蹲做到腿軟。精神上限 +4。"; }
+    }
+    run.lastEvent = eventId;
+    run.event = null;
+    return { message };
+  }
+
   globalThis.HeroMakerRules = Object.freeze({
     PARTS, ALL_PARTS, BASE_ELEMENTS, EFFECTS, CARDS, CARD_BY_ID, MAX_SPIRIT,
     createFreshParts, getHeroAppearance, getValidTargets, applyCardEffect, trackDiet, getDiet, getPowerPhysique, getHairStyle, getPowers, getGrowthHints, getCostume, readCostume,
     getArchetype, ARCHETYPES, getPowerScores, POWER_RULES, POWER_CAP, bodyTallyOf, EVENTS, rollEvent, resolveEvent, studyEffect, mutationFor, brainOf, BRAIN_GATE, LAB_GATE,
     getCardTrainingValue, getCardRisk, updateCombo, getHeroProfile, resolveEffect,
+    GRID, PART_CELLS, cardShape, gridPlacements, previewGridPlacement, freshMastery,
+    RUN, ACT_FOES, STARTER_DECK, RELICS, POTIONS, RUN_EVENTS, MACHINE_BY_ID, machineOf, foeIntent, rarityOf, baseId, rollCards, gainRelic,
+    buildMap, nodeOf, openNodes, createRun, drawCards, drawPerTurn, startFight, winFight, openChest, takeReward, afterShowdown, nextAct, enterNode, leaveNode,
+    restHeal, restSleep, canUpgrade, upgradeCard, removeCard, makeShop, buyShop, usePotion, rollRunEvent, resolveRunEvent,
     TRAIN, GROUP_KIT, MACHINES, buildTrainingDeck, machineForDay, machineIntent, previewTrainingCard, trainingIncoming, playTrainingCard, endTrainingTurn
   });
 })();

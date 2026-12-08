@@ -174,3 +174,114 @@
 .machine-kicker::after { content: "　滑過看說明"; color: #8a8491; font-weight: 600; }
 .machine.open .machine-kicker::after { content: ""; }
 .meal-tray.served { outline: .2cqw solid var(--pow-yellow, #ffd23f); }
+
+/* ── 機器畫像（2026-12-08）：右邊一張大圖當今天的對手；名字、課表、適合不適合收在圖下方的說明條 ── */
+.machine { right: 2.5%; top: 3%; width: 25cqw; display: block; }
+.machine-body { position: relative; padding: 0; gap: 0; rotate: 1.2deg; }
+.machine-art { height: 18.5cqw; overflow: hidden; background: var(--cobalt, #1f4fd8); border-bottom: .3cqw solid var(--ink, #14110f); }
+.machine-art img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 38%; }
+.machine-kicker { position: absolute; right: .5cqw; top: .5cqw; padding: .25cqw .5cqw; background: var(--ink, #14110f); color: #fff; }
+.machine-kicker::after { color: #cfc9d6; }
+.machine-body strong { padding: .55cqw 1cqw .35cqw; font-size: max(20px, 2cqw); }
+.machine-bar { margin: 0 1cqw; }
+.machine-fit { padding: .5cqw 1cqw .8cqw; }
+.machine-intent { position: absolute; right: 21.8cqw; top: 1.2cqw; margin: 0; transform: rotate(-3deg); }
+#machineNext { position: absolute; z-index: 3; right: 26.4cqw; top: 10.8cqw; padding: .3cqw .6cqw; white-space: nowrap; background: var(--ink, #14110f); color: #fff; border: 0; font: 700 max(10px, .8cqw)/1.3 "Hero Gothic", sans-serif; }
+#machineNext.big { background: var(--pow-yellow, #ffd23f); color: var(--ink, #14110f); }
+.machine-note { display: none; position: absolute; right: calc(100% + 1cqw); top: 13.4cqw; width: 19cqw; box-sizing: border-box; padding: .7cqw .9cqw; gap: .4cqw; rotate: -1.2deg; background: #fff; color: var(--ink, #14110f); border: .25cqw solid var(--ink, #14110f); box-shadow: .3cqw .34cqw 0 var(--ink, #14110f); }
+.machine:is(.open, :hover) .machine-note { display: grid; }
+.machine-note small { font: 700 max(10px, .8cqw)/1.3 "Hero Gothic", sans-serif; }
+/* 畫像讀不到：收掉圖框，其餘照舊 */
+.machine.no-art .machine-art { display: none; }
+.machine.no-art .machine-kicker { position: static; background: none; color: var(--hero-red, #e23b2e); padding: 1cqw 1cqw 0; }
+.machine.no-art .machine-intent { right: 1cqw; top: -1cqw; }
+.machine.no-art .machine-body { margin-top: 7cqw; }
+.machine.no-art #machineNext { right: 12.5cqw; top: 2.6cqw; }
+
+/* ── 身體格子（2026-12-08）：英雄今天的身體容量。牌是積木，排滿一個部位＝練滿 ── */
+.body-grid {
+  --cell: 3cqw; position: absolute; left: 48.5%; top: 7cqw; z-index: 11; display: grid;
+  grid-template-columns: repeat(6, var(--cell)); grid-template-rows: repeat(7, var(--cell)); user-select: none;
+}
+.body-grid .cell { position: relative; box-sizing: border-box; background: #fff8e8; border: .1cqw solid rgba(20, 17, 15, .28); display: grid; place-items: center; }
+.body-grid .cell.et { border-top: .26cqw solid var(--ink, #14110f); }
+.body-grid .cell.eb { border-bottom: .26cqw solid var(--ink, #14110f); }
+.body-grid .cell.el { border-left: .26cqw solid var(--ink, #14110f); }
+.body-grid .cell.er { border-right: .26cqw solid var(--ink, #14110f); }
+.body-grid .cell.part-head { background: #fff3c4; }
+.body-grid .cell.part-arms { background: #ffe1d6; }
+.body-grid .cell.part-core { background: #fff8e8; }
+.body-grid .cell.part-butt { background: #dfe8ff; }
+.body-grid .cell.part-legs { background: #e8f3df; }
+.body-grid .cell.filled { background: var(--tone); box-shadow: inset 0 0 0 .22cqw var(--ink, #14110f); }
+.body-grid .cell.filled.tone-white { background: #fff; }
+.body-grid .cell.filled.jt, .body-grid .cell.aim.jt { box-shadow: inset 0 -.22cqw 0 0 var(--ink, #14110f), inset .22cqw 0 0 0 var(--ink, #14110f), inset -.22cqw 0 0 0 var(--ink, #14110f); }
+.body-grid .cell.filled { clip-path: none; }
+.body-grid .cell.filled.jt { border-top-color: transparent; }
+.body-grid .cell.filled.jb { border-bottom-color: transparent; }
+.body-grid .cell.filled.jl { border-left-color: transparent; }
+.body-grid .cell.filled.jr { border-right-color: transparent; }
+.body-grid .cell.filled.jt, .body-grid .cell.filled.jb, .body-grid .cell.filled.jl, .body-grid .cell.filled.jr { box-shadow: none; outline: .14cqw solid var(--ink, #14110f); outline-offset: -.14cqw; }
+.body-grid .cell i { font: 900 max(11px, 1.1cqw)/1 "Hero Gothic", sans-serif; font-style: normal; color: #fff; text-shadow: 0 0 .15cqw var(--ink, #14110f), .08cqw .08cqw 0 var(--ink, #14110f); }
+.body-grid .cell.tone-white i, .body-grid .cell.tone-yellow i { color: var(--ink, #14110f); text-shadow: none; }
+.body-grid.targeting .cell:not(.can):not(.filled) { opacity: .38; }
+.body-grid.targeting .cell.can { box-shadow: inset 0 0 0 .16cqw var(--pow-yellow, #ffd23f); }
+.body-grid .cell.aim { background: var(--tone); opacity: 1; box-shadow: inset 0 0 0 .22cqw var(--ink, #14110f); animation: grid-aim .7s ease-in-out infinite; }
+.body-grid .cell.aim.tone-white { background: #fff; }
+@keyframes grid-aim { 50% { filter: brightness(1.18); } }
+.body-grid .tag { align-self: center; justify-self: start; margin-left: .3cqw; display: inline-flex; align-items: center; gap: .22cqw; padding: .15cqw .4cqw; background: var(--ink, #14110f); color: #fff; font: 900 max(10px, .82cqw)/1.2 "Hero Gothic", sans-serif; white-space: nowrap; }
+.body-grid .tag.narrow { margin-left: .15cqw; padding: .15cqw .25cqw; gap: .12cqw; }
+.body-grid .tag u { width: .5cqw; height: .5cqw; border-radius: 50%; background: #5b5560; text-decoration: none; }
+.body-grid .tag u.on { background: var(--pow-yellow, #ffd23f); }
+.body-grid .tag b { padding: 0 .25cqw; background: var(--hero-red, #e23b2e); color: #fff; font-weight: 900; }
+.body-grid .tag.learned { background: var(--pow-yellow, #ffd23f); color: var(--ink, #14110f); }
+.body-grid .grid-tip { position: absolute; left: 0; top: calc(100% + .3cqw); padding: .25cqw .6cqw; white-space: nowrap; background: var(--pow-yellow, #ffd23f); color: var(--ink, #14110f); border: .18cqw solid var(--ink, #14110f); font: 900 max(11px, .9cqw)/1.2 "Hero Gothic", sans-serif; z-index: 2; }
+.body-grid .grid-tip.dim { background: var(--ink, #14110f); color: #fff; border-color: var(--ink, #14110f); font-weight: 700; }
+/* 牌面上的積木小圖 */
+.menu-card .kc-shape { position: absolute; right: 6%; top: 37%; z-index: 3; width: auto; height: 17%; max-width: 30%; padding: 3%; background: rgba(20, 17, 15, .82); }
+.menu-card .kc-shape rect { fill: #fff; }
+/* 機器的「下一回合」改放在畫像下緣；說明改成蓋在畫像下半 */
+#machineNext { right: .5cqw; left: auto; top: 16.3cqw; z-index: 3; rotate: 1.2deg; }
+.machine-note { right: 0; left: 0; top: 9.2cqw; width: auto; rotate: 0deg; z-index: 4; box-shadow: none; border-width: .2cqw 0; background: rgba(255, 255, 255, .95); }
+.machine.no-art #machineNext { right: 12.5cqw; top: 2.6cqw; rotate: 0deg; }
+.machine.no-art .machine-note { position: static; border: 0; padding: 0 1cqw .6cqw; }
+/* 機器的大招回合：整張畫像加警示框、晃動，數字放大 */
+.machine:has(.machine-intent.big) .machine-body { outline: .5cqw solid var(--hero-red, #e23b2e); outline-offset: .2cqw; animation: big-shake .5s steps(2) infinite; }
+.machine:has(.machine-intent.big) .machine-art::after { content: "大招"; position: absolute; left: .8cqw; bottom: 2.6cqw; padding: .2cqw .9cqw; background: var(--hero-red, #e23b2e); color: #fff; border: .25cqw solid var(--ink, #14110f); font: 900 max(18px, 2cqw)/1.15 "Hero Gothic", sans-serif; rotate: -6deg; }
+.machine-art { position: relative; }
+.machine-intent.big { scale: 1.18; transform-origin: 100% 0; }
+.machine-intent.big b { font-size: max(50px, 5.6cqw); }
+@keyframes big-shake { 0% { translate: -.12cqw 0; } 100% { translate: .12cqw .1cqw; } }
+/* 戰鬥：學會的大招用整條橫幅 */
+#actionCallout.ultimate, .action-callout.ultimate { scale: 1.5; background: var(--ink, #14110f) !important; color: var(--pow-yellow, #ffd23f) !important; outline: .4cqw solid var(--hero-red, #e23b2e); z-index: 30; }
+.ultimate-flash { animation: ultimate-flash .6s ease-out; }
+@keyframes ultimate-flash { 0% { filter: brightness(1.9) contrast(1.2); } 100% { filter: none; } }
+@media (prefers-reduced-motion: reduce) { .machine:has(.machine-intent.big) .machine-body, .body-grid .cell.aim, .ultimate-flash { animation: none; } }
+/* 積木外框：同一塊相連的邊不畫線，外緣畫粗黑線 */
+.body-grid .cell.filled, .body-grid .cell.aim { border: .22cqw solid var(--ink, #14110f) !important; box-shadow: none !important; outline: none !important; }
+.body-grid .cell.filled.jt, .body-grid .cell.aim.jt { border-top-color: transparent !important; }
+.body-grid .cell.filled.jb, .body-grid .cell.aim.jb { border-bottom-color: transparent !important; }
+.body-grid .cell.filled.jl, .body-grid .cell.aim.jl { border-left-color: transparent !important; }
+.body-grid .cell.filled.jr, .body-grid .cell.aim.jr { border-right-color: transparent !important; }
+.body-grid .cell.aim { outline: .2cqw solid var(--pow-yellow, #ffd23f) !important; outline-offset: -.5cqw; }
+.body-grid .grid-tip { top: calc(100% + .9cqw); z-index: 20; }
+.body-grid .grid-tip.dim { display: none; }
+.body-grid.targeting .cell:not(.can):not(.filled) { opacity: 1; filter: brightness(.72) saturate(.6); }
+#actionCallout.ultimate strong, #actionCallout.ultimate span { color: var(--pow-yellow, #ffd23f) !important; text-shadow: none !important; }
+#actionCallout.ultimate strong { font-size: 1.5em; }
+#actionCallout.ultimate::before { content: ""; position: absolute; left: -100vw; right: -100vw; top: 0; bottom: 0; z-index: -1; background: var(--ink, #14110f); border-block: .3cqw solid var(--ink, #14110f); }
+/* 練滿的部位：外框變金色；剛練滿那一下整個格子跳一下 */
+.body-grid .cell.done.et { border-top: .34cqw solid var(--pow-yellow, #ffd23f) !important; }
+.body-grid .cell.done.eb { border-bottom: .34cqw solid var(--pow-yellow, #ffd23f) !important; }
+.body-grid .cell.done.el { border-left: .34cqw solid var(--pow-yellow, #ffd23f) !important; }
+.body-grid .cell.done.er { border-right: .34cqw solid var(--pow-yellow, #ffd23f) !important; }
+.body-grid .cell.done { outline: .12cqw solid var(--ink, #14110f) !important; outline-offset: 0; }
+.body-grid.just-full { animation: grid-full .5s cubic-bezier(.2, .9, .3, 1.4); }
+@keyframes grid-full { 0% { scale: 1; } 40% { scale: 1.12; filter: brightness(1.35); } 100% { scale: 1; } }
+@media (prefers-reduced-motion: reduce) { .body-grid.just-full { animation: none; } }
+/* 練滿的章：蓋在格子正中間，黑底黃字紅框；學會大招的更大 */
+.grid-stamp { position: absolute; z-index: 60; translate: -50% -50%; rotate: -4deg; padding: .5cqw 1.3cqw; white-space: nowrap; pointer-events: none; background: var(--ink, #14110f); color: var(--pow-yellow, #ffd23f); border: .3cqw solid var(--hero-red, #e23b2e); box-shadow: .4cqw .4cqw 0 var(--ink, #14110f); font: 900 max(15px, 1.7cqw) / 1.15 var(--font-display, "Noto Sans TC", sans-serif); animation: grid-stamp 1.5s cubic-bezier(.2, 1.5, .4, 1) both; }
+.grid-stamp.learned { padding: .7cqw 1.5cqw; font-size: max(18px, 2.1cqw); background: var(--hero-red, #e23b2e); border-color: var(--ink, #14110f); animation-duration: 2.6s; }
+@keyframes grid-stamp { 0% { scale: 2.2; opacity: 0; } 5% { scale: 1; opacity: 1; } 85% { scale: 1; opacity: 1; } 100% { scale: 1; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .grid-stamp { animation: none; } }
+.body-grid .grid-turn { position: absolute; right: calc(100% - 3cqw); bottom: 0; z-index: 21; min-width: 6cqw; min-height: 44px; padding: .3cqw .7cqw; background: var(--pow-yellow, #ffd23f); color: var(--ink, #14110f); border: .22cqw solid var(--ink, #14110f); box-shadow: .25cqw .25cqw 0 var(--ink, #14110f); font: 900 max(13px, 1.1cqw) / 1 var(--font-display, "Noto Sans TC", sans-serif); cursor: pointer; }

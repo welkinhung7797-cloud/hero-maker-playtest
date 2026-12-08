@@ -79,7 +79,7 @@
     { weak: "butt", quirk: "enrage", text: "弱點：屁股的招式（把他的椅子坐垮）｜血量過半後變兇" }
   ];
   const HAIR_IDS = ["sidepart", "spiky", "slick", "mohawk", "ponytail", "afro", "long", "buns", "bald"];
-  const MAX_HAND = 10;
+  const MAX_HAND = rules.TRAIN.HAND_MAX;
   let battleHits = [], shownHp = null;
   const zoneLatch = { on: false, until: 0 };
   let trayHold = null;
@@ -89,9 +89,15 @@
   const meta = globalThis.HeroMakerMeta ?? null;
 
   const state = {
-    phase: "training",
+    phase: "map",
     turnState: "player",
-    day: 1,
+    day: 3,
+    run: null,
+    maxMorale: MAX_SPIRIT,
+    foe: null,
+    goal: 100,
+    cardsThisTurn: 0,
+    fightFlags: {},
     runNumber: 1,
     wins: 0,
     losses: 0,
@@ -105,6 +111,9 @@
     trainingResolved: false,
     trainingOutcome: null,
     combo: [],
+    grid: null,
+    gridDone: {},
+    mastery: rules.freshMastery(),
     comboName: "等待前菜",
     comboMultiplier: 1,
     selectedCardId: null,
@@ -277,6 +286,18 @@
     frame.append(number);
     setTimeout(() => number.remove(), 1400 + index * 90);
   }
+  // 練滿一個部位：格子正上方蓋一個章；學會大招的章更大、留更久
+  function gridStamp(label, learned) {
+    const box = $("#bodyGrid").getBoundingClientRect();
+    const [x, y] = frameLocal(box.left + box.width / 2, box.top + box.height * (learned ? .45 : .5));
+    const stamp = document.createElement("b");
+    stamp.className = `grid-stamp ${learned ? "learned" : ""}`;
+    stamp.textContent = label;
+    stamp.style.left = `${x}px`;
+    stamp.style.top = `${y}px`;
+    frame.append(stamp);
+    setTimeout(() => stamp.remove(), learned ? 2600 : 1500);
+  }
   // 某個數字變了：它自己跳一下，旁邊飄出變化量
   function popNumber(element, label, kind) {
     if (!element) return;
@@ -378,7 +399,7 @@
         showBattleDetails();
         showBattleResult();
       }
-      sayHero(`已接回第 ${state.day} 天，繼續安排今天的菜單吧。`);
+      sayHero(`已接回第 ${state.run.act} 幕，繼續吧。`);
     } else {
       resetGame();
     }
@@ -391,9 +412,17 @@
     refs.cancelSelectionButton.addEventListener("click", cancelSelection);
     refs.refreshHandButton.addEventListener("click", refreshHand);
     refs.endTurnButton.addEventListener("click", endAssistantTurn);
-    refs.startBattleButton.addEventListener("click", startBattle);
+    refs.startBattleButton.addEventListener("click", afterFight);
     refs.continueButton.addEventListener("click", continueAfterBattle);
     refs.hero3DToggle.addEventListener("click", toggleHeroPreview);
+    frame.addEventListener("click", event => {
+      const button = event.target.closest("[data-act]");
+      if (button && !button.disabled && button.dataset.act) runAction(button);
+    });
+    frame.addEventListener("mouseover", event => {
+      const node = event.target.closest(".map-node[data-type]"), tip = $("#mapTip");
+      if (node && tip) tip.textContent = `${NODE_INFO[node.dataset.type][1]}：${NODE_INFO[node.dataset.type][2]}`;
+    });
     let aimFrame = 0, aimPoint = null;
     document.addEventListener("pointermove", pointerEvent => {
       aimPoint = { clientX: pointerEvent.clientX, clientY: pointerEvent.clientY };
@@ -412,13 +441,39 @@
     const previewBox = $("#hero3DPreview");
     previewBox.addEventListener("pointerdown", event => { previewDownAt = [event.clientX, event.clientY]; });
     previewBox.addEventListener("click", event => {
-      if (!state.selectedCardId || event.target.closest(".drop-zone, .hero-3d-toolbar")) return;
+      if (!state.selectedCardId || event.target.closest(".drop-zone, .hero-3d-toolbar, #bodyGrid")) return;
       // 轉動英雄（按住拖）放開時也會有 click，位移超過幾個像素就不算點
       if (previewDownAt && Math.hypot(event.clientX - previewDownAt[0], event.clientY - previewDownAt[1]) > 6) return;
       const zone = nearestValidZone(event.clientX, event.clientY, CARD_BY_ID[state.selectedCardId]);
       if (zone) void chooseTarget(zone.dataset.part, zone);
     });
     // Esc 平常是開選單；手上選著牌的時候先取消選牌，不開選單（所以搶在最前面攔下來）
+    // 身體格子：滾輪或 R 換積木方向；先選牌再點格子也能出牌
+    window.addEventListener("wheel", event => { if (gridAim && turnGridAim()) event.preventDefault(); }, { passive: false });
+    window.addEventListener("keydown", event => { if (event.key === "r" || event.key === "R") turnGridAim(); });
+    $("#bodyGrid").addEventListener("pointermove", event => {
+      if (event.pointerType === "touch") return;
+      if (state.selectedCardId && !state.pointerDrag) aimGridAt(event.clientX, event.clientY, CARD_BY_ID[state.selectedCardId]);
+    });
+    $("#bodyGrid").addEventListener("pointerleave", event => { if (event.pointerType !== "touch" && !state.pointerDrag && gridAim) { gridAim = null; renderGrid(); } });
+    $("#bodyGrid").addEventListener("click", event => {
+      const card = CARD_BY_ID[state.selectedCardId];
+      if (!card || state.busy) return;
+      // 格子自己處理完就攔下：重畫後被點的那一格已經不在畫面上，外層會認不出這是點在格子上
+      event.stopPropagation();
+      if (event.target.closest(".grid-turn")) { turnGridAim(); return; }
+      // 手指沒有滾輪：第一下先看積木會落在哪（可以按「換方向」），再點一次亮起來的格子才放下
+      gridTouch = event.pointerType === "touch" || event.pointerType === "pen";
+      if (gridTouch) {
+        const cell = gridCellAt(event.clientX, event.clientY);
+        const held = gridAim && gridAim.cardId === card.id && cell && gridAim.options[gridAim.index].some(([row, col]) => row === cell.row && col === cell.col);
+        if (held) void chooseTarget(gridAim.partId, $("#bodyGrid"), gridAim.options[gridAim.index]);
+        else if (!aimGridAt(event.clientX, event.clientY, card)) renderGrid();
+        return;
+      }
+      const aim = aimGridAt(event.clientX, event.clientY, card);
+      if (aim) void chooseTarget(aim.partId, $("#bodyGrid"), aim.options[aim.index]);
+    });
     window.addEventListener("keydown", event => {
       if (event.key !== "Escape" || !state.selectedCardId || state.busy) return;
       event.stopImmediatePropagation();
@@ -531,7 +586,7 @@
 
   // 這一輪的紀錄：每一筆是一句話（第幾天做了什麼），給「紀錄與解鎖」畫面看；跟著存檔走
   function addLog(text) {
-    state.log = [...(state.log ?? []), `第 ${state.day} 天｜${text}`.slice(0, 190)].slice(-400);
+    state.log = [...(state.log ?? []), `第 ${state.run?.act ?? 1} 幕｜${text}`.slice(0, 190)].slice(-400);
   }
   globalThis.HeroMakerLog = () => [...(state.log ?? [])];
 
@@ -540,9 +595,9 @@
     state.battleToken += 1;
     cancelPointerCardDrag();
     $$(".card-flyer, .morph-particle").forEach(node => node.remove());
-    state.phase = "training";
+    state.phase = "map";
     state.turnState = "player";
-    state.day = 1;
+    state.day = rules.RUN.SHOWDOWN_DAY[0];
     state.wins = 0;
     state.losses = 0;
     state.assistantTurn = 1;
@@ -552,7 +607,8 @@
     state.risk = 0;
     state.brace = 0;
     state.hit = 0;
-    state.morale = MAX_SPIRIT;
+    state.grid = null;
+    state.gridDone = {};
     state.trainingResolved = false;
     state.trainingOutcome = null;
     state.combo = [];
@@ -564,16 +620,19 @@
     state.pointerDrag = null;
     state.suppressClickCardId = null;
     state.hand = [];
-    state.parts = createFreshParts();   // 牌組看頭腦決定要不要放研究牌，所以先清身體再抽
-    state.drawPile = buildDeck();
+    state.parts = createFreshParts();
+    state.drawPile = [];
     state.discard = [];
+    state.cardsThisTurn = 0;
+    state.fightFlags = {};
+    rules.createRun(state, meta?.level() ?? 0);   // 新的一輪：地圖、起始牌組、精神、贊助金
     state.fatigue = 0;
     state.burnedCount = 0;
-    state.mulliganAvailable = true;
+    state.mulliganAvailable = false;
     state.playedCount = 0;
     state.busy = false;
     state.battle = null;
-    state.parts = createFreshParts();
+    state.mastery = rules.freshMastery();
     state.costume = null;
     state.pendingEvent = null;
     state.studyDay = false;
@@ -586,7 +645,6 @@
     refs.trainingOpponent.classList.remove("acting");
     refs.opponentIntentPanel.classList.remove("enemy-turn");
     refs.opponentActionLabel.textContent = "正在觀察你的菜單";
-    drawToFive();
     updateAll();
     sayHero("助手，今天不要再拿奇怪的東西給我吃了。");
   }
@@ -604,30 +662,10 @@
     return result;
   }
 
-  function drawCard({ allowFatigue = true } = {}) {
-    if (!state.drawPile.length) {
-      if (!allowFatigue) return { empty: true };
-      state.fatigue += 1;
-      state.morale = clamp(state.morale - state.fatigue, 0, MAX_SPIRIT);
-      popNumber($("#spiritText"), `牌庫空了 精神 -${state.fatigue}`, "bad");
-      return { fatigue: state.fatigue };
-    }
-
-    const nextCard = state.drawPile.shift();
-    if (state.hand.length >= MAX_HAND) {
-      state.discard.push(nextCard);
-      state.burnedCount += 1;
-      return { burned: nextCard };
-    }
-
-    state.hand.push(nextCard);
-    return { drawn: nextCard };
-  }
-
-  function drawToFive() {
-    while (state.hand.length < 5 && state.drawPile.length) {
-      drawCard({ allowFatigue: false });
-    }
+  // 抽一張：牌庫空了會把用過的牌洗回來（規則檔做），手牌滿了就不抽
+  function drawCard() {
+    if (state.hand.length >= MAX_HAND) return { full: true };
+    return rules.drawCards(state, 1) ? { drawn: state.hand.at(-1) } : { empty: true };
   }
 
   function selectCard(cardId) {
@@ -678,12 +716,13 @@
 
   function getCardLockReason(card) {
     if (state.pendingEvent) return "先處理中途事件";
+    if (card.status) return "打不出去";
     if (card.cost > state.energy) return "能量不足";
-    if (!getValidTargets(card).length) return card.conditionText;
+    if (!getValidTargets(card).length) return card.conditionText || "現在放不上去";
     return "";
   }
 
-  async function chooseTarget(partId, partElement) {
+  async function chooseTarget(partId, partElement, cells) {
     if (
       !state.selectedCardId ||
       state.busy ||
@@ -703,10 +742,10 @@
     }
 
     const cardButton = $(`.menu-card[data-card-id="${card.id}"]`, refs.hand);
-    await playCard(card, partId, cardButton, partElement);
+    await playCard(card, partId, cardButton, partElement, cells);
   }
 
-  async function playCard(card, partId, cardButton, partElement) {
+  async function playCard(card, partId, cardButton, partElement, cells) {
     if (!state.hand.includes(card.id) || getCardLockReason(card) || !getValidTargets(card).includes(partId)) return;
     const token = state.battleToken;
     state.busy = true;
@@ -717,23 +756,32 @@
     await animateCardFlight(card, cardButton, partElement);
     if (token !== state.battleToken) return;
 
-    const handIndex = state.hand.indexOf(card.id);
-    if (handIndex >= 0) state.hand.splice(handIndex, 1);
-    state.discard.push(card.id);
     state.playedCount += 1;
     const hairBefore = rules.getHairStyle(state.parts);
     const powerIdsBefore = rules.getPowers(state.parts).map(power => power.id);
     const archetypeBefore = rules.getArchetype(state.parts)?.id ?? null;
     // 能量、套餐盤、課表進度、撐住、精神、身體變化都在規則檔結算（閉關研究那天牌的效果換算成頭腦）
     const trayBefore = state.combo.slice();
-    const outcome = rules.playTrainingCard(state, card, partId);
+    const masteryBefore = state.mastery?.[partId] || 0;
+    const outcome = rules.playTrainingCard(state, card, partId, cells);
+    gridAim = null;
+    if (outcome.grid?.full) {
+      const learned = masteryBefore < rules.GRID.ULTIMATE && state.mastery[partId] >= rules.GRID.ULTIMATE;
+      gridNews = learned ? `${PARTS[partId].name}練滿第 ${rules.GRID.ULTIMATE} 次：學會大招「${PARTS[partId].name}${PARTS[partId].action}」！`
+        : `${PARTS[partId].name}排滿了：熟練 ${Math.min(state.mastery[partId], rules.GRID.ULTIMATE)} / ${rules.GRID.ULTIMATE}`;
+      meta?.sfx(learned ? "crit" : "turn");
+      gridStamp(learned ? `學會大招「${PARTS[partId].name}${PARTS[partId].action}」` : `${PARTS[partId].name}練滿！熟練 ${Math.min(state.mastery[partId], rules.GRID.ULTIMATE)} / ${rules.GRID.ULTIMATE}`, learned);
+      $("#bodyGrid").classList.remove("just-full");
+      void $("#bodyGrid").offsetWidth;
+      $("#bodyGrid").classList.add("just-full");
+    } else gridNews = "";
     if (outcome.completes) {
       trayHold = { items: [...trayBefore, { role: "收尾", cardId: card.id }], until: performance.now() + 1200 };
       setTimeout(renderTray, 1250);
     }
     state.comboName = outcome.completes ? "套餐完成" : outcome.order === "wrong" ? "順序不對" : "套餐進行中";
-    const shoutResult = applySpiritShout(card);
-    for (let index = 0; index < outcome.draws; index += 1) drawCard();
+    const shoutResult = { message: card.spiritShout?.text ?? "" };
+    if (rules.rarityOf(card) === "rare") ultimateStamp(card.name);
     const hairAfter = rules.getHairStyle(state.parts);
     const powersBefore = new Set(powerIdsBefore);
     const gained = rules.getPowers(state.parts).find(power => !powersBefore.has(power.id));
@@ -751,9 +799,9 @@
     updateAll();
     flashPart(partId);
     spawnMorphParticles(partElement, resolveEffect(state.parts[partId]));
-    addLog(`${card.name} → ${PARTS[partId].name}（課表 +${outcome.progress}${outcome.completes ? "，套餐完成" : ""}）${hairNews ? `　★ ${hairNews}` : ""}`);
+    addLog(`${card.name} → ${PARTS[partId].name}（課表 +${outcome.progress}${outcome.completes ? "，套餐完成" : ""}${outcome.grid?.full ? "，練滿" : ""}${outcome.grid?.links ? `，同屬性相鄰 ×${outcome.grid.links}` : ""}）${hairNews ? `　★ ${hairNews}` : ""}`);
     showOutcome(outcome);
-    sayHero(hairNews || (outcome.completes ? "一整套吃完了！精神都回來了，再來一套吧！"
+    sayHero(gridNews || hairNews || (outcome.completes ? "一整套吃完了！精神都回來了，再來一套吧！"
       : outcome.order === "wrong" ? "欸，這道菜是不是上錯順序了？"
       : outcome.fit === "hate" ? "這台機器好像不吃這一套……" : shoutResult.message ? `${card.reaction} ${shoutResult.message}` : card.reaction));
     state.busy = false;
@@ -764,36 +812,16 @@
     if (trainingResult === "success") {
       await wait(320);
       if (token !== state.battleToken || state.phase !== "training") return;
-      sayHero("課表全部練完了！助手，可以送我去出戰了！");
+      sayHero(state.foe?.kind === "boss" ? "魔王機器停下來了！外面有怪人在鬧事，送我出去！" : "這台機器被我練完了！看看有什麼獎勵！");
     } else if (trainingResult === "failure") {
       await wait(320);
       if (token !== state.battleToken || state.phase !== "training") return;
-      sayHero("精神歸零了……今天練不下去。只能帶著傷去出戰了，血量會剩六成。");
+      sayHero("精神歸零了……這一輪到這裡為止。");
     } else if (state.energy === 0) {
       await wait(500);
       if (token !== state.battleToken || state.phase !== "training") return;
       sayHero("助手能量用完了。先結束這一回合，下一回合再抽新的菜單！");
     }
-  }
-
-  function applySpiritShout(card) {
-    const shout = card.spiritShout;
-    if (!shout) return { message: "" };
-    const messages = [shout.text];
-
-    if (shout.energy) {
-      state.energy = clamp(state.energy + shout.energy, 0, state.maxEnergy);
-    }
-    if (shout.spirit) {
-      state.morale = clamp(state.morale + shout.spirit, 0, MAX_SPIRIT);
-      popNumber($("#spiritText"), `精神 +${shout.spirit}`, "heal");
-    }
-    for (let index = 0; index < (shout.draw || 0); index += 1) {
-      const drawResult = drawCard();
-      if (drawResult.burned) messages.push(`手牌已滿，「${CARD_BY_ID[drawResult.burned].name}」被燒掉！`);
-      if (drawResult.fatigue) messages.push(`牌庫已空，疲勞造成 ${drawResult.fatigue} 點精神傷害！`);
-    }
-    return { message: messages.join(" ") };
   }
 
   async function animateCardFlight(card, cardButton, partElement) {
@@ -827,30 +855,7 @@
     spawnImpact(end, card);
   }
 
-  function refreshHand() {
-    if (
-      state.busy ||
-      state.phase !== "training" ||
-      state.turnState !== "player" ||
-      state.trainingResolved ||
-      !state.mulliganAvailable ||
-      state.playedCount > 0 ||
-      state.assistantTurn > 1
-    ) {
-      sayHero("起手調度已經結束；現在抽到的牌要自己規劃。");
-      return;
-    }
-
-    const returnedCards = [...state.hand];
-    state.hand = [];
-    state.selectedCardId = null;
-    state.previewCardId = null;
-    drawToFive();
-    state.drawPile = shuffle([...state.drawPile, ...returnedCards]);
-    state.mulliganAvailable = false;
-    sayHero("起手全部換掉！這五張不會立刻又抽回來。");
-    updateAll();
-  }
+  function refreshHand() {}
 
   async function endAssistantTurn() {
     if (
@@ -909,21 +914,8 @@
       return;
     }
 
-    const draws = Array.from({ length: rules.TRAIN.DRAW }, () => drawCard());
-    const drawResult = draws.find(item => item.fatigue) ?? draws[0];
-    const afterDrawResult = resolveTrainingTerminalState();
-    if (afterDrawResult === "failure") {
-      hideTurnBanner();
-      refs.opponentActionLabel.textContent = `疲勞 ${drawResult.fatigue} 點`;
-      state.busy = false;
-      updateAll();
-      sayHero(`牌庫空了！疲勞造成 ${drawResult.fatigue} 點精神傷害，我倒下了……`);
-      return;
-    }
-
-    const drawnCount = draws.filter(item => item.drawn).length;
-    const drawLine = drawResult.fatigue ? `牌庫已空，疲勞 ${drawResult.fatigue}`
-      : draws.some(item => item.burned) ? "手牌滿了，多的牌直接丟掉" : `抽 ${drawnCount} 張牌`;
+    const drawnCount = rules.drawCards(state, rules.drawPerTurn(state));
+    const drawLine = `抽 ${drawnCount} 張牌${enemyIntent.clog ? "・被塞了一張痠痛" : ""}`;
     meta?.sfx("turn");
     presentTurnBanner("你的回合", `能量 ${state.maxEnergy}/${state.maxEnergy}・${drawLine}`, false);
     refs.opponentActionLabel.textContent = "新的訓練意圖已鎖定";
@@ -935,13 +927,13 @@
     state.busy = false;
     updateAll();
 
-    const upcoming = rules.machineIntent(state.day, state.assistantTurn);
+    const upcoming = rules.foeIntent(state);
     sayHero(upcoming.big ? `助手，下一招是「${upcoming.name}」，看起來很痛，要先準備一下嗎？`
       : spiritLoss === 0 ? "剛剛那一下完全沒感覺！繼續吧！" : `呼……「${enemyIntent.name}」扣了我 ${spiritLoss} 點精神。下一道菜是什麼？`);
   }
 
   function getOpponentIntent(turn = state.assistantTurn) {
-    const intent = rules.machineIntent(state.day, turn);
+    const intent = rules.foeIntent(state, turn);
     return { ...intent, targetName: PARTS[intent.partId].name };
   }
 
@@ -961,6 +953,92 @@
 
   const toneOf = group => rules.GROUP_KIT[group]?.tone ?? "red";
   // 套餐盤：三格照順序填，配菜另外記；下一道該上什麼會亮起來
+  // ── 身體格子：牌是積木。gridAim＝游標現在指的那個放法（options 是蓋到那一格的所有放法，滾輪或 R 換下一個）──
+  let gridAim = null, gridNews = "";
+  const GRID_TAGS = { head: [0, 0, 2], arms: [1, 0, 2], core: [1, 4, 2], butt: [5, 5, 1], legs: [6, 5, 1] };
+  const GRID_SHORT = { head: "頭", arms: "手", core: "身", butt: "臀", legs: "腳" };
+  function gridCellAt(x, y) {
+    const host = $("#bodyGrid"), box = host?.getBoundingClientRect();
+    if (!box || !box.width || x < box.left || x >= box.right || y < box.top || y >= box.bottom) return null;
+    const row = Math.floor((y - box.top) / (box.height / rules.GRID.rows)), col = Math.floor((x - box.left) / (box.width / rules.GRID.cols));
+    return { row, col, partId: rules.GRID.partAt(row, col) };
+  }
+  function aimGridAt(x, y, card) {
+    const cell = card && state.grid ? gridCellAt(x, y) : null;
+    let next = null;
+    if (cell?.partId && getValidTargets(card).includes(cell.partId)) {
+      const options = rules.gridPlacements(card, cell.partId, state.grid).filter(cells => cells.some(([row, col]) => row === cell.row && col === cell.col));
+      if (options.length) {
+        const same = gridAim && gridAim.cardId === card.id && gridAim.row === cell.row && gridAim.col === cell.col;
+        next = { cardId: card.id, partId: cell.partId, row: cell.row, col: cell.col, options, index: same ? gridAim.index % options.length : 0 };
+      }
+    }
+    const before = gridAim ? `${gridAim.cardId}|${gridAim.row}|${gridAim.col}|${gridAim.index}` : "", after = next ? `${next.cardId}|${next.row}|${next.col}|${next.index}` : "";
+    gridAim = next;
+    if (before !== after) renderGrid();
+    return next;
+  }
+  let gridTouch = false;
+  function turnGridAim() {
+    if (!gridAim || gridAim.options.length < 2) return false;
+    gridAim.index = (gridAim.index + 1) % gridAim.options.length;
+    renderGrid();
+    return true;
+  }
+  function renderGrid() {
+    const host = $("#bodyGrid");
+    if (!host) return;
+    host.style.display = state.grid ? "" : "none";
+    if (!state.grid) { host.innerHTML = ""; return; }
+    const G = rules.GRID, grid = state.grid || [], key = (row, col) => `${row},${col}`;
+    const card = CARD_BY_ID[state.draggingCardId || state.selectedCardId];
+    const open = state.phase === "training" && state.turnState === "player" && !state.trainingResolved;
+    const valid = card && open && !getCardLockReason(card) ? getValidTargets(card) : [];
+    const owner = new Map();
+    grid.forEach((piece, index) => piece.cells.forEach(([row, col]) => owner.set(key(row, col), index)));
+    // 亮起來的只有「這塊積木真的蓋得到」的格子
+    const reach = new Set(valid.flatMap(partId => rules.gridPlacements(card, partId, grid)).flat().map(([row, col]) => key(row, col)));
+    const aimCells = gridAim && card && gridAim.cardId === card.id ? gridAim.options[gridAim.index] : [];
+    const aim = new Set(aimCells.map(([row, col]) => key(row, col)));
+    const aimView = aimCells.length ? rules.previewGridPlacement(state, card, gridAim.partId, aimCells) : null;
+    const aimTone = card ? rules.previewTrainingCard(card, state.combo, state).tone : "red";
+    let html = "";
+    for (let row = 0; row < G.rows; row += 1) {
+      for (let col = 0; col < G.cols; col += 1) {
+        const partId = G.partAt(row, col);
+        if (!partId) continue;
+        const index = owner.get(key(row, col)), piece = grid[index];
+        const joined = (r, c) => piece ? owner.get(key(r, c)) === index : aim.has(key(row, col)) && aim.has(key(r, c));
+        const classes = ["cell", `part-${partId}`,
+          piece ? `filled tone-${piece.tone}` : "", !piece && aim.has(key(row, col)) ? `aim tone-${aimTone}` : "",
+          !piece && reach.has(key(row, col)) ? "can" : "", state.gridDone?.[partId] ? "done" : "",
+          joined(row - 1, col) ? "jt" : "", joined(row + 1, col) ? "jb" : "", joined(row, col - 1) ? "jl" : "", joined(row, col + 1) ? "jr" : "",
+          G.partAt(row - 1, col) !== partId ? "et" : "", G.partAt(row + 1, col) !== partId ? "eb" : "", G.partAt(row, col - 1) !== partId ? "el" : "", G.partAt(row, col + 1) !== partId ? "er" : ""];
+        const first = piece && piece.cells[0][0] === row && piece.cells[0][1] === col;
+        const mark = first && piece.elements.length ? `<i style="--el:${BASE_ELEMENTS[piece.elements[0]]?.color || "#fff"}">${BASE_ELEMENTS[piece.elements[0]]?.glyph || ""}</i>` : "";
+        html += `<span class="${classes.filter(Boolean).join(" ")}" data-row="${row}" data-col="${col}" data-part="${partId}" style="grid-row:${row + 1};grid-column:${col + 1}">${mark}</span>`;
+      }
+    }
+    for (const [partId, [row, col, span]] of Object.entries(GRID_TAGS)) {
+      const level = Math.min(G.ULTIMATE, state.mastery?.[partId] || 0), learned = level >= G.ULTIMATE;
+      const pips = Array.from({ length: G.ULTIMATE }, (_, index) => `<u class="${index < level ? "on" : ""}"></u>`).join("");
+      html += `<span class="tag part-${partId}${learned ? " learned" : ""}${span === 1 ? " narrow" : ""}" style="grid-row:${row + 1};grid-column:${col + 1} / span ${span}" title="${PARTS[partId].name}：排滿一次熟練 +1，${G.ULTIMATE} 次學會大招">${GRID_SHORT[partId]}${learned ? "<b>大招</b>" : pips}</span>`;
+    }
+    if (aimView && (aimView.full || aimView.links)) {
+      html += `<span class="grid-tip">${aimView.full ? `排滿！課表 +${G.FULL_PROGRESS}・精神 +${G.FULL_SPIRIT}・熟練 +1` : ""}${aimView.full && aimView.links ? "　" : ""}${aimView.links ? `同屬性相鄰　課表 +${aimView.links * G.LINK_PROGRESS}` : ""}</span>`;
+    } else if (gridTouch && gridAim) html += `<span class="grid-tip">再點一次亮起來的格子就放下</span>`;
+    else if (gridAim && gridAim.options.length > 1) html += `<span class="grid-tip dim">滾輪或 R 換方向</span>`;
+    if (gridTouch && gridAim && gridAim.options.length > 1) html += `<button type="button" class="grid-turn">換方向</button>`;
+    host.innerHTML = html;
+    host.classList.toggle("targeting", valid.length > 0);
+  }
+  // 積木的小圖示（牌面左下角）
+  function shapeIcon(card) {
+    const cells = rules.cardShape(card), rows = Math.max(...cells.map(cell => cell[0])) + 1, cols = Math.max(...cells.map(cell => cell[1])) + 1;
+    return `<svg class="kc-shape" viewBox="0 0 ${cols * 10} ${rows * 10}" width="${cols * 10}" height="${rows * 10}" aria-label="佔 ${cells.length} 格">`
+      + cells.map(([row, col]) => `<rect x="${col * 10 + 1}" y="${row * 10 + 1}" width="8" height="8"/>`).join("") + "</svg>";
+  }
+
   function renderTray() {
     const held = trayHold && performance.now() < trayHold.until;
     const tray = held ? trayHold.items : state.combo, find = role => tray.find(item => item.role === role);
@@ -995,12 +1073,12 @@
 
   function resolveTrainingTerminalState() {
     if (state.trainingResolved) return state.trainingOutcome;
-    if (state.load >= 100) {
+    if (state.load >= state.goal) {
       state.trainingResolved = true;
       state.trainingOutcome = "success";
       state.turnState = "result";
       state.combo = [];
-      state.comboName = "今日訓練完成";
+      state.comboName = "這台練完了";
       state.comboMultiplier = 1;
       return state.trainingOutcome;
     }
@@ -1017,7 +1095,7 @@
   }
 
   function updateAll() {
-    $("#runRecord").textContent = `第 ${state.runNumber} 輪 · ${state.wins} 勝 ${state.losses} 敗 · 最佳 ${state.bestWins} 勝`;
+    $("#runRecord").textContent = `第 ${state.runNumber} 輪 · 最佳評分 ${state.bestWins} / 10`;
     refs.dayNumber.textContent = state.day;
     refs.phaseTrainingNumber.textContent = state.day;
     refs.assistantTurnNumber.textContent = state.assistantTurn;
@@ -1047,15 +1125,16 @@
     refs.endTurnButton.querySelector("span").textContent =
       state.turnState === "opponent" ? "機器出招中" : "結束回合";
     refs.endTurnButton.querySelector("small").textContent =
-      state.turnState === "opponent" ? "" : `下一回合抽 ${rules.TRAIN.DRAW} 張、能量回滿`;
+      state.turnState === "opponent" ? "" : `手牌全丟、抽 ${rules.drawPerTurn(state)} 張、能量回滿`;
     refs.startBattleButton.hidden = !state.trainingResolved;
     refs.startBattleButton.disabled = state.busy || !state.trainingResolved;
     refs.startBattleButton.classList.toggle("ready", state.trainingResolved);
     refs.startBattleButton.querySelector("span").textContent =
-      state.trainingOutcome === "failure" ? "帶傷出戰" : "出戰";
+      state.trainingOutcome === "failure" ? "看結果" : state.foe?.kind === "boss" ? "出戰" : "領獎勵";
     refs.startBattleButton.querySelector("small").textContent =
-      state.trainingOutcome === "failure" ? "精神耗盡，這場會比較難打" : "今天的訓練完成了";
+      state.trainingOutcome === "failure" ? "精神歸零，這一輪結束了" : state.foe?.kind === "boss" ? "魔王機器停了，外面有怪人" : "這台機器練完了";
     updateOpponentIntent();
+    renderGrid();
     renderEnergy();
     renderHand();
     updateSelectionPanel();
@@ -1067,6 +1146,7 @@
     updateTargetHighlights();
     updatePhaseTrack();
     renderEvent();
+    renderRun();
     persistGame();
   }
 
@@ -1090,39 +1170,50 @@
   }
 
   function updateOpponentIntent() {
-    const machine = rules.machineForDay(state.day), incoming = rules.trainingIncoming(state);
-    const next = rules.machineIntent(state.day, state.assistantTurn + 1);
+    const machine = rules.machineOf(state), incoming = rules.trainingIncoming(state);
+    const next = rules.foeIntent(state, state.assistantTurn + 1);
+    const kind = state.foe?.kind || "normal";
+    $(".machine-kicker").textContent = kind === "boss" ? "這一幕的魔王機器" : kind === "elite" ? "強敵機器" : "訓練機器";
+    $("#machinePanel").dataset.kind = kind;
     refs.opponentIntentName.textContent = incoming.intent.name;
     refs.opponentIntentText.textContent = `精神 -${incoming.total}`;
     $("#machineName").textContent = machine.name;
     $("#machineStory").textContent = machine.story;
+    const art = $("#machineArt"), artSrc = `assets/machines/${machine.id}.webp`;
+    if (art.dataset.src !== artSrc) {
+      // 畫像讀不到就退回純文字面板
+      art.dataset.src = artSrc;
+      art.onload = () => $("#machinePanel").classList.remove("no-art");
+      art.onerror = () => $("#machinePanel").classList.add("no-art");
+      art.src = artSrc;
+    }
     $("#machinePanel").classList.toggle("open", state.playedCount === 0 && state.assistantTurn === 1);
-    $("#machineMove").textContent = `${incoming.intent.big ? "大招 " : ""}${incoming.intent.name}`;
+    $("#machineMove").textContent = `${incoming.intent.big ? "大招 " : ""}${incoming.intent.name}${incoming.intent.clog ? "（塞一張痠痛）" : ""}`;
     $("#incomingNumber").textContent = incoming.total > 0 ? `-${incoming.total}` : "擋住";
     $("#machineIntent").classList.toggle("big", incoming.intent.big);
     $("#machineIntent").classList.toggle("safe", incoming.total === 0);
     $("#incomingDetail").textContent = [incoming.hit || incoming.brace ? `出招 ${incoming.base}` : "", incoming.hit ? `出的牌多扣 +${incoming.hit}` : "", incoming.brace ? `撐住 -${incoming.brace}` : ""].filter(Boolean).join("　");
-    $("#machineNext").textContent = `下一回合　${next.name}　精神 -${next.damage}${next.big ? "　大招" : ""}`;
+    $("#machineNext").textContent = `下一回合　${next.name}　精神 -${next.damage}${next.big ? "　大招" : ""}${next.clog ? "　塞痠痛" : ""}`;
     $("#machineNext").classList.toggle("big", next.big);
     if (state.trainingResolved) {
       // 練完（或精神歸零）之後機器停下來，不再顯示會扣多少
-      $("#machineMove").textContent = state.trainingOutcome === "failure" ? "精神歸零" : "今天練完了";
+      $("#machineMove").textContent = state.trainingOutcome === "failure" ? "精神歸零" : "練完了";
       $("#incomingNumber").textContent = state.trainingOutcome === "failure" ? "失敗" : "完成";
       $("#incomingDetail").textContent = "";
-      $("#machineNext").textContent = state.trainingOutcome === "failure" ? "帶傷出戰：這場血量只剩六成" : "按右下的「出戰」";
+      $("#machineNext").textContent = state.trainingOutcome === "failure" ? "這一輪到這裡為止" : kind === "boss" ? "按右下的「出戰」" : "按右下的「領獎勵」";
       $("#machineNext").classList.remove("big");
       $("#machineIntent").classList.remove("big");
       $("#machineIntent").classList.add("safe");
     }
     $("#machineFit").innerHTML = `<span class="fit tone-${toneOf(machine.likes)}"><b>適合</b>${machine.likes}</span>`
       + (machine.hates ? `<span class="fit hate tone-${toneOf(machine.hates)}"><b>不適合</b>${machine.hates}</span>` : "");
-    $("#courseFill").style.width = `${clamp(state.load, 0, 100)}%`;
-    $("#courseText").textContent = `${Math.round(state.load)} / 100`;
+    $("#courseFill").style.width = `${clamp(state.load / state.goal * 100, 0, 100)}%`;
+    $("#courseText").textContent = `${Math.round(state.load)} / ${state.goal}`;
     const foe = enemyForDay(state.day);
-    $("#machineFoe").textContent = `練完要打：${foe.name}｜${foe.trait.text.split("｜")[0]}`;
-    $("#spiritFill").style.width = `${state.morale / MAX_SPIRIT * 100}%`;
-    $("#spiritGhost").style.width = `${state.morale / MAX_SPIRIT * 100}%`;
-    $("#spiritText").textContent = `${state.morale} / ${MAX_SPIRIT}`;
+    $("#machineFoe").textContent = kind === "boss" ? `練完要打：${foe.name}｜${foe.trait.text.split("｜")[0]}` : "";
+    $("#spiritFill").style.width = `${state.morale / state.maxMorale * 100}%`;
+    $("#spiritGhost").style.width = `${state.morale / state.maxMorale * 100}%`;
+    $("#spiritText").textContent = `${state.morale} / ${state.maxMorale}`;
     $("#braceBadge").textContent = `撐住 ${state.brace || 0}`;
     $("#braceBadge").classList.toggle("on", Boolean(state.brace));
     renderTray();
@@ -1139,7 +1230,7 @@
       const card = CARD_BY_ID[cardId];
       const lockReason = getCardLockReason(card);
       const isSelected = state.selectedCardId === card.id;
-      const view = rules.previewTrainingCard(card, state.combo, state.day);
+      const view = rules.previewTrainingCard(card, state.combo, state);
       const roleMark = { 前菜: "1", 主菜: "2", 收尾: "3", 配菜: "＋" }[card.recipeRole] ?? "";
       const swing = view.order === "wrong" || view.fit === "hate" ? "down" : view.completes || view.fit === "like" || view.multiplier > 1 ? "up" : "";
       const wipes = view.order === "restart" && state.combo.length > 1;
@@ -1149,7 +1240,7 @@
       const fanY = Math.abs(centerOffset) * (handCount <= 5 ? .52 : .28);
       return `
         <button
-          class="menu-card tone-${view.tone} ${isSelected ? "selected" : ""} ${lockReason ? "locked" : ""} ${view.fit ? `fit-${view.fit}` : ""} ${view.order === "wrong" ? "off-order" : ""} ${wipes ? "wipes" : ""}"
+          class="menu-card tone-${view.tone} ${card.plus ? "plus" : ""} ${card.status ? "status" : ""} ${isSelected ? "selected" : ""} ${lockReason ? "locked" : ""} ${view.fit ? `fit-${view.fit}` : ""} ${view.order === "wrong" ? "off-order" : ""} ${wipes ? "wipes" : ""}"
           type="button"
           data-card-id="${card.id}"
           style="--card-accent:${card.accent};--fan-rotate:${fanRotate}deg;--fan-y:${fanY}cqw"
@@ -1161,11 +1252,12 @@
           <span class="kc-art" aria-hidden="true">
             <i class="kc-rays"></i>
             <b class="kc-glyph">${getCardArtGlyph(card)}</b>
-            <img class="kc-pic" src="assets/cards/${card.id}.webp" alt="" loading="eager" draggable="false" onerror="this.remove()">
+            ${card.status ? "" : `<img class="kc-pic" src="assets/cards/${rules.baseId(card.id)}.webp" alt="" loading="eager" draggable="false" onerror="this.remove()">`}
             <em class="kc-group">${card.group}</em>
           </span>
           <span class="kc-cost" aria-hidden="true">${card.cost}</span>
           <span class="kc-role" aria-hidden="true"><b>${roleMark}</b>${card.recipeRole}</span>
+          ${rules.rarityOf(card) === "rare" ? '<span class="kc-ult">大招</span>' : ""}
           ${view.fit ? `<span class="kc-fit">${view.fit === "like" ? "適合" : "不適合"}</span>` : ""}
           <span class="kc-title"><h3>${card.name}</h3></span>
           <div class="kc-plan"><b class="${swing}">課表 +${view.progress}</b>${kitLine ? `<span>${kitLine}</span>` : ""}</div>
@@ -1294,9 +1386,13 @@
     drag.ghost.style.top = `${y - drag.origin.y}px`;
     drag.at = { x, y };
     // 游標在英雄那一格時，最近的可用部位先亮起來：放手就是給它
-    const near = nearestValidZone(event.clientX, event.clientY, CARD_BY_ID[drag.cardId]);
+    const onGrid = aimGridAt(event.clientX, event.clientY, CARD_BY_ID[drag.cardId]);
+    // 游標在格子範圍裡：只認格子，不會自動改放到英雄身上的部位
+    const overGrid = Boolean(gridCellAt(event.clientX, event.clientY));
+    const near = onGrid || overGrid ? null : nearestValidZone(event.clientX, event.clientY, CARD_BY_ID[drag.cardId]);
     $$(".drop-zone", refs.hero3DTargets).forEach(zone => zone.classList.toggle("drop-hover", zone === near));
-    if (aiming) drawAimArrow(x, y - drag.height * .46, event.clientX, event.clientY, near);
+    if (aiming && onGrid) hideAimArrow();
+    else if (aiming) drawAimArrow(x, y - drag.height * .46, event.clientX, event.clientY, near);
     else hideAimArrow();
     // 瞄準的時候把說明框收起來，不擋英雄和提示
     $(".ux-detail").classList.toggle("aim-hide", aiming);
@@ -1329,17 +1425,20 @@
     event.preventDefault();
     state.suppressClickCardId = drag.cardId;
     const card = CARD_BY_ID[drag.cardId];
-    const partElement = nearestValidZone(event.clientX, event.clientY, card);
-    const partId = partElement?.dataset.part;
+    const aim = aimGridAt(event.clientX, event.clientY, card);
+    const partElement = aim ? $("#bodyGrid") : gridCellAt(event.clientX, event.clientY) ? null : nearestValidZone(event.clientX, event.clientY, card);
+    const partId = aim ? aim.partId : partElement?.dataset.part;
+    const cells = aim ? aim.options[aim.index] : undefined;
 
     if (drag.pointer) { drag.pointer = { x: event.clientX, y: event.clientY }; paintPointerCardDrag(drag); }
     flightFrom = partId && drag.at ? { ...drag.at } : null;
     cleanupPointerCardDrag(button);
     if (partId) {
       state.selectedCardId = card.id;
-      void chooseTarget(partId, partElement);
+      void chooseTarget(partId, partElement, cells);
     } else {
-      sayHero("拖到英雄身上才算出牌，牌先放回手上。");
+      gridAim = null;
+      sayHero("拖到身體格子或英雄身上才算出牌，牌先放回手上。");
       updateTargetHighlights();
       updateSelectionPanel();
     }
@@ -1358,6 +1457,7 @@
     $(".ux-detail").classList.remove("aim-hide");
     hideAimArrow();
     $$(".drop-zone", refs.hero3DTargets).forEach(zone => zone.classList.remove("drop-hover"));
+    if (gridAim) { gridAim = null; renderGrid(); }
     button?.classList.remove("dragging");
     refs.trainingHero.classList.remove("drag-target-active");
     state.pointerDrag = null;
@@ -1442,7 +1542,7 @@
       refs.selectionTitle.textContent = card.name;
       const valid = getValidTargets(card);
       refs.selectionDescription.textContent = valid.length ? `可以用在：${targetLabel(valid)}` : `現在不能用：${card.conditionText}`;
-      const view = rules.previewTrainingCard(card, state.combo, state.day);
+      const view = rules.previewTrainingCard(card, state.combo, state);
       const orderLine = view.completes ? `吃完一整套：這張 ×${view.multiplier.toFixed(2)}、精神 +${rules.TRAIN.FINISH_SPIRIT}、多抽 ${rules.TRAIN.FINISH_DRAW} 張`
         : view.order === "wrong" ? `順序不對（${card.recipeRole}前面還缺菜）：進度打 75 折`
         : view.order === "restart" ? "重新開一套（原本排到一半的會清掉）"
@@ -1469,12 +1569,12 @@
     const card = cardId ? CARD_BY_ID[cardId] : null;
     const playable = state.hand.some(id => !getCardLockReason(CARD_BY_ID[id]));
     const text = state.pendingEvent ? "先決定下面的事件要怎麼處理"
-      : state.trainingResolved ? "今天練完了，按右邊的「出戰」"
+      : state.trainingResolved ? (state.trainingOutcome === "failure" ? "精神歸零了，按右邊的「看結果」" : state.foe?.kind === "boss" ? "魔王機器停了，按右邊的「出戰」" : "練完了，按右邊的「領獎勵」")
       : state.turnState !== "player" ? "機器出招中…"
-      : card ? `把「${card.name}」放到發亮的部位`
+      : card ? `把「${card.name}」放到英雄身上亮起來的部位`
       : !playable ? "沒有能出的牌了，按右邊的「結束回合」"
-      : state.studyDay ? "閉關研究中：今天出的牌全部變成頭腦"
-      : state.playedCount === 0 && state.day === 1 ? "照 1 → 2 → 3 的順序把牌拖到英雄身上，排出一套套餐"
+      : state.studyDay ? "閉關研究中：這一場出的牌全部變成頭腦"
+      : state.playedCount === 0 && !state.run?.fights ? "把牌拖到英雄身上：照 1 → 2 → 3 出是一套套餐；黃牌、白牌可以撐住機器的出招"
       : rules.trainingIncoming(state).intent.big && rules.trainingIncoming(state).total >= 6 ? "這回合是大招：出黃牌或白牌可以撐住"
       : "繼續出牌，或按「結束回合」";
     hint.textContent = text;
@@ -1490,6 +1590,7 @@
     const card = cardId ? CARD_BY_ID[cardId] : null;
     const validTargets = card && !getCardLockReason(card) ? getValidTargets(card) : [];
 
+    renderGrid();
     refs.hero3DTargets.classList.toggle("targeting", validTargets.length > 0 && Boolean(state.selectedCardId || state.draggingCardId));
     if (!state.selectedCardId && !state.pointerDrag?.active) hideAimArrow();
     $$(".hm-part", refs.trainingZone).forEach(partElement => {
@@ -1660,7 +1761,8 @@
       tick: 0,
       hero: heroStats,
       enemy: enemyStats,
-      heroHp: state.trainingOutcome === "failure" ? Math.round(heroStats.maxHp * .6) : heroStats.maxHp,
+      // 精神剩愈多，實戰開場血愈滿（最少五成五）
+      heroHp: Math.round(heroStats.maxHp * clamp(.55 + .45 * state.morale / state.maxMorale, .55, 1)),
       enemyHp: enemyStats.maxHp,
       heroGauge: 0,
       enemyGauge: enemyStats.trait?.quirk === "first" ? 9 : 0,
@@ -1678,8 +1780,7 @@
     refs.battleScreen.classList.remove("quiet");
     // 開場各講一句就收起來，打起來之後畫面只留招式名牌和飄出來的數字
     setTimeout(() => { if (token === state.battleToken && !state.battle?.finished) refs.battleScreen.classList.add("quiet"); }, 2400);
-    refs.heroBattleSpeech.textContent =
-      state.trainingOutcome === "failure" ? "我還站得住……大概吧！" : "交給我吧，助手！";
+    refs.heroBattleSpeech.textContent = state.morale < state.maxMorale * .4 ? "我還站得住……大概吧！" : "交給我吧，助手！";
     refs.enemyBattleSpeech.textContent = enemyStats.intro;
     refs.battleLog.innerHTML = "<li></li>";
     refs.battleLog.firstElementChild.textContent = `${enemyStats.name}｜${enemyStats.trait?.text ?? "雙方正在確認彼此是不是認真的。"}`;
@@ -1735,7 +1836,7 @@
   function showBattleDetails() {
     refs.battleHeroName.textContent = getHeroProfile().name;
     refs.enemyName.textContent = state.battle.enemy.name;
-    refs.battleRoundLabel.textContent = `第 ${state.day} 天`;
+    refs.battleRoundLabel.textContent = `第 ${state.run?.act ?? 1} 幕`;
     $("#enemyTrait").textContent = state.battle.enemy.trait?.text ?? "";
     refs.battleTimer.textContent = formatTime(Math.floor(state.battle.tick * .52));
     updateBattleHud();
@@ -1774,7 +1875,8 @@
           name: `${item.effect === "neutral" ? "普通" : effect.name}${PARTS[item.partId].action}`,
           damage: 4 + part.power * 1.65 + part.size * 1.15 + elementPower * 1.35,
           weight: Math.max(1, item.score + 2) * partMultipliers[item.partId],
-          effect: item.effect
+          effect: item.effect,
+          ultimate: (state.mastery?.[item.partId] || 0) >= rules.GRID.ULTIMATE
         };
       })
       .sort((a, b) => b.weight - a.weight);
@@ -1907,6 +2009,13 @@
       if (special.shield) battle.heroShield = Math.max(battle.heroShield, Math.round(special.shield + state.parts.core.guard * .5));
       ability = { ...ability, name: special.name, partId: special.partId };
     }
+    // 大招：養成時把某個部位練滿三次學會的。每第四次出手放一次，輪流放，傷害大、整條橫幅演出
+    const ultimates = battle.hero.abilities.filter(item => item.ultimate);
+    const ultimate = !special && ultimates.length && battle.actionIndex % 4 === 3 ? ultimates[Math.floor(battle.actionIndex / 4) % ultimates.length] : null;
+    if (ultimate) {
+      ability = { ...ultimate, name: `大招・${ultimate.name}` };
+      damage = (ultimate.damage + battle.hero.power * .32 - battle.enemy.guard) * 1.9 * (critical ? 1.55 : 1);
+    }
     // 打中怪人的弱點部位
     const weakHit = battle.enemy.trait?.weak === ability.partId;
     if (weakHit) damage *= 1.4;
@@ -1922,6 +2031,8 @@
     battle.damage += damage;
     battle.lastSkill = ability.name;
     setActionCallout(ability.name, `${weakHit ? "打中弱點！" : ""}${critical ? "暴擊！" : ""}造成 ${damage} 傷害`, "hero");
+    refs.actionCallout.classList.toggle("ultimate", Boolean(ultimate));
+    if (ultimate) { refs.battleScreen.classList.remove("ultimate-flash"); void refs.battleScreen.offsetWidth; refs.battleScreen.classList.add("ultimate-flash"); }
     queueBattleHit({ target: "enemy", damage, label: `${critical ? "暴擊 " : weakHit ? "弱點 " : ""}${damage}`, kind: critical ? "crit" : weakHit ? "weak" : "" });
     pushBattleLog(`英雄使用「${ability.name}」，造成 ${damage} 傷害${critical ? "（暴擊）" : ""}。`);
     battlePreview?.heroAttack(ability.partId === "head" ? "raise" : ability.partId === "arms" ? "cross" : "reach");
@@ -2020,6 +2131,7 @@
 
   function setActionCallout(title, description, side = "") {
     refs.actionCallout.dataset.side = side;
+    refs.actionCallout.classList.remove("ultimate");
     refs.actionCallout.innerHTML = `
       <strong>${title}</strong>
       <span>${description}</span>
@@ -2056,8 +2168,8 @@
     battle.victory = victory;
     state.wins += victory ? 1 : 0;
     state.losses += victory ? 0 : 1;
+    rules.afterShowdown(state, victory);
     addLog(`實戰 對 ${battle.enemy.name}：${victory ? "勝利" : "落敗"}`);
-    state.bestWins = Math.max(state.bestWins, state.wins);
     battlePreview?.finish(victory);
     meta?.sfx(victory ? "win" : "lose");
     battleHits.splice(0).slice(-1).forEach(hit => battleFloat(hit.target, hit.label, hit.kind));
@@ -2066,9 +2178,6 @@
     refs.heroBattleSpeech.textContent = victory ? "贏了！助手的菜單有效！" : "下次……換一份菜單……";
     refs.enemyBattleSpeech.textContent = victory ? "這不合公司規定……" : "明天記得準時來加班！";
     setActionCallout(victory ? "打贏了！" : "被打倒了", `${battle.enemy.name}${victory ? " 倒下" : " 還站著"}`);
-    if (state.day === 10) meta?.graduate({ name: getHeroProfile().name, wins: state.wins, losses: state.losses,
-      runNumber: state.runNumber, appearance: getHeroAppearance(state.parts), parts: state.parts });
-    $("#runRecord").textContent = `第 ${state.runNumber} 輪 · ${state.wins} 勝 ${state.losses} 敗 · 最佳 ${state.bestWins} 勝`;
     state.busy = false;
     persistGame();
     const token = state.battleToken;
@@ -2083,17 +2192,16 @@
     const victory = battle.victory;
     frame.querySelectorAll(".float-num").forEach(node => node.remove());
     refs.resultKicker.textContent = victory ? "實戰結束" : "收到訓練資料";
-    refs.resultTitle.textContent = state.day === 10 ? "十日養成完成！" : victory ? "勝利！" : "這次輸了！";
+    const last = state.run.act >= rules.RUN.ACTS;
+    refs.resultTitle.textContent = victory ? "勝利！" : "這次輸了！";
     refs.resultSummary.textContent = victory
-      ? `第 ${state.day} 天實戰完成，英雄正在等你的下一份菜單。`
-      : "怪人暫時獲勝，但英雄保留所有養成結果，可以繼續調整菜單。";
-    if (state.day === 10) refs.resultSummary.textContent =
-      `你養成了「${getHeroProfile().name}」，十場實戰取得 ${state.wins} 勝 ${state.losses} 敗。下一輪會從新英雄和新牌組開始。`;
-    $("#resultRunRecord").textContent = `第 ${state.runNumber} 輪 · ${state.wins} 勝 ${state.losses} 敗 · 最佳紀錄 ${state.bestWins} 勝`;
+      ? `第 ${state.run.act} 幕的怪人被打跑了：精神回三成${last ? "。" : "，還能挑一件魔王道具。"}`
+      : `怪人暫時獲勝：精神扣兩成${last ? "。" : "，這次沒有魔王道具。"}`;
+    $("#resultRunRecord").textContent = `第 ${state.runNumber} 輪 · 實戰 ${state.wins} 勝 ${state.losses} 敗`;
     refs.resultDamage.textContent = battle.damage;
     refs.resultTaken.textContent = battle.taken;
     refs.resultSkill.textContent = battle.lastSkill;
-    refs.continueButton.textContent = state.day < 10 ? "進入下一個訓練日" : "開始下一輪養成";
+    refs.continueButton.textContent = "領獎勵";
     refs.resultOverlay.hidden = false;
     refs.continueButton.focus();
   }
@@ -2101,62 +2209,305 @@
   function continueAfterBattle() {
     if (state.phase !== "battle" || !state.battle?.finished || refs.resultOverlay.hidden) return;
     state.battleToken += 1;
-    if (state.day >= 10) {
-      state.runNumber += 1;
-      resetGame();
-      persistGame();
-      void meta?.showGraduation();
-      return;
-    }
-
-    const lostLast = state.battle?.victory === false;
-    state.day += 1;
-    state.studyDay = false;
-    // 中途事件：每天開始前擲一次（規則在 rules.rollEvent，模擬器用同一支）
-    state.pendingEvent = rules.rollEvent({ parts: state.parts, day: state.day, lostLast });
-    state.assistantTurn = 1;
-    state.maxEnergy = 3;
-    state.energy = state.maxEnergy;
-    state.load = 0;
-    state.risk = 0;
-    state.brace = 0;
-    state.hit = 0;
-    state.morale = MAX_SPIRIT;
-    state.trainingResolved = false;
-    state.trainingOutcome = null;
-    state.combo = [];
-    state.comboName = "等待前菜";
-    state.comboMultiplier = 1;
-    state.phase = "training";
+    state.phase = "map";
     state.turnState = "player";
     state.busy = false;
     state.battle = null;
-    state.selectedCardId = null;
-    state.previewCardId = null;
-    state.draggingCardId = null;
     cancelPointerCardDrag();
     setHeroPreviewBaseline(false);
     battlePreview?.setPose("idle");
-    state.hand = [];
-    state.drawPile = buildDeck();
-    state.discard = [];
-    state.fatigue = 0;
-    state.burnedCount = 0;
-    state.mulliganAvailable = true;
-    state.playedCount = 0;
-    Object.values(state.parts).forEach(part => {
-      part.strain = clamp(part.strain - 1, 0, 6);
-    });
-    drawToFive();
     refs.resultOverlay.hidden = true;
     hideTurnBanner();
-    refs.trainingOpponent.classList.remove("acting");
-    refs.opponentIntentPanel.classList.remove("enemy-turn");
-    refs.opponentActionLabel.textContent = "正在觀察你的菜單";
     refs.battleScreen.hidden = true;
-    refs.trainingScreen.hidden = false;
     updateAll();
-    sayHero(state.pendingEvent ? `第 ${state.day} 天……等等，出事了！` : `第 ${state.day} 天！昨天的負荷恢復了一點，今天菜單是什麼？`);
+  }
+
+  // ══ 爬塔：地圖、獎勵、休息站、福利社、事件、結算（規則都在 rules，這裡只管畫面和按鈕） ══
+  const NODE_INFO = {
+    fight: ["練", "訓練機器", "打贏拿贊助金，挑一張新牌"],
+    elite: ["強", "強敵機器", "出招比較痛，還會塞痠痛牌；打贏多拿一件道具"],
+    event: ["？", "突發狀況", "不知道會遇到什麼"],
+    rest: ["休", "休息站", "睡覺回三成精神，或特訓升級一張牌"],
+    shop: ["店", "福利社", "買牌、道具、飲料，或花錢丟掉一張牌"],
+    chest: ["寶", "置物櫃", "免費拿一件道具和一點贊助金"],
+    boss: ["王", "魔王機器", "這一幕的最後一台；練完還有一場實戰"],
+  };
+  const ACT_NAMES = ["新人訓練營", "進階特訓中心", "畢業總驗收"];
+  let deckMode = null, runTip = "", armedPotion = -1;
+
+  // 魔王之後不走實戰直接結算時用不到；一般機器、強敵練完走這裡
+  function afterFight() {
+    if (state.busy || state.phase !== "training" || !state.trainingResolved) return;
+    if (state.trainingOutcome === "failure") { endRun(false); return; }
+    const boss = state.foe?.kind === "boss";
+    // 魔王練完按了出戰、實戰打到一半關掉再開：獎勵已經開過了，不重算
+    if (state.run.screen !== "reward") {
+      addLog(`練完「${rules.machineOf(state).name}」，精神剩 ${state.morale}`);
+      rules.winFight(state);
+    }
+    state.selectedCardId = null;
+    state.previewCardId = null;
+    if (boss) { void startBattle(); return; }
+    state.phase = "map";
+    meta?.sfx("win");
+    updateAll();
+  }
+
+  // 這一輪的評分（滿分 10）：三台魔王各 1、三場實戰各 2、打過強敵 1
+  const runScore = () => Math.min(10, (state.run.bosses || 0) + state.wins * 2 + (state.run.elites ? 1 : 0));
+
+  function endRun(cleared) {
+    const run = state.run, score = runScore();
+    state.bestWins = Math.max(state.bestWins, score);
+    Object.assign(run, { screen: "over", cleared, score, graduated: cleared || run.act >= 2 });
+    state.phase = "map";
+    state.selectedCardId = null;
+    addLog(cleared ? `通關！評分 ${score} / 10` : `精神歸零，停在第 ${run.act} 幕。評分 ${score} / 10`);
+    // 通關、或至少打進第二幕的英雄才登錄名人堂
+    if (run.graduated) meta?.graduate({ name: getHeroProfile().name, wins: score, losses: 10 - score,
+      runNumber: state.runNumber, appearance: getHeroAppearance(state.parts), parts: state.parts });
+    meta?.sfx(cleared ? "win" : "lose");
+    updateAll();
+  }
+
+  function runCard(id, { price = null, act = "", index = "", disabled = false } = {}) {
+    const card = CARD_BY_ID[id], kit = rules.GROUP_KIT[card.group] || {}, rarity = rules.rarityOf(card);
+    const progress = Math.round((card.training || 0) * rules.TRAIN.SCALE * (kit.push || 1));
+    const brace = kit.brace ? kit.brace + (card.plus ? rules.TRAIN.PLUS_BRACE : 0) : 0;
+    const line = [brace ? `撐住 ${brace}` : "", kit.heal ? `精神 +${kit.heal}` : "", kit.hit ? `多扣 ${kit.hit}` : "",
+      card.spiritShout ? card.spiritShout.text.replace("精神喊話：", "") : ""].filter(Boolean).join("・");
+    const where = card.status ? "這場打完就消失" : `${card.targets.length === ALL_PARTS.length ? "任意部位" : targetLabel(card.targets)}`;
+    return `<button type="button" class="run-card tone-${kit.tone || "red"} rarity-${rarity} ${card.plus ? "plus" : ""}" data-act="${act}" data-id="${id}" data-index="${index}" ${disabled ? "disabled" : ""}>
+      <span class="rc-cost">${card.cost}</span>
+      <span class="rc-art">${card.status ? "" : `<img src="assets/cards/${rules.baseId(id)}.webp" alt="" draggable="false" onerror="this.remove()">`}</span>
+      ${rarity === "rare" ? '<em class="rc-ult">大招</em>' : ""}
+      <strong>${card.name}</strong>
+      <small>${card.group}${card.recipeRole ? `・${card.recipeRole}` : ""}</small>
+      <b>${card.status ? "打不出去" : `課表 +${progress}`}</b>
+      <i>${line}</i>
+      <u>${where}</u>
+      ${price === null ? "" : `<span class="rc-price">${price}</span>`}
+    </button>`;
+  }
+
+  function mapMarkup(run) {
+    const open = new Set(rules.openNodes(run)), visited = new Set(run.visited), rows = rules.RUN.ROWS, cols = rules.RUN.COLS;
+    const spot = node => {
+      const seed = [...node.id].reduce((total, letter) => total + letter.charCodeAt(0) * 7, 0);
+      const x = node.type === "boss" ? 50 : 12 + node.col * (76 / (cols - 1)) + (seed % 7) - 3;
+      const y = 93 - node.row * (84 / rows) + (node.type === "boss" ? 0 : (seed % 3) - 1);
+      return [x, y];
+    };
+    const lines = run.map.nodes.flatMap(node => node.next.map(nextId => {
+      const target = rules.nodeOf(run, nextId), [x1, y1] = spot(node), [x2, y2] = spot(target);
+      const walked = visited.has(node.id) && visited.has(nextId), ahead = node.id === run.at && open.has(nextId);
+      return `<line class="${walked ? "walked" : ahead ? "ahead" : ""}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"></line>`;
+    })).join("");
+    const nodes = run.map.nodes.map(node => {
+      const [x, y] = spot(node), info = NODE_INFO[node.type];
+      const cls = [node.type, open.has(node.id) ? "open" : "", visited.has(node.id) ? "done" : "", node.id === run.at ? "here" : ""].join(" ");
+      return `<button type="button" class="map-node ${cls}" style="left:${x}%;top:${y}%" data-act="node" data-id="${node.id}" data-type="${node.type}"
+        ${open.has(node.id) ? "" : "disabled"} aria-label="${info[1]}：${info[2]}"><b>${info[0]}</b></button>`;
+    }).join("");
+    return `<div class="run-map-side">
+        <small>第 ${run.act} 幕 / ${rules.RUN.ACTS}</small>
+        <h2>${ACT_NAMES[run.act - 1]}</h2>
+        <p class="map-tip" id="mapTip">挑一個亮起來的點往上走。走過就不能回頭。</p>
+        <ul class="map-legend">${Object.entries(NODE_INFO).map(([type, info]) => `<li><b class="map-node ${type}">${info[0]}</b><span><strong>${info[1]}</strong>${info[2]}</span></li>`).join("")}</ul>
+      </div>
+      <div class="run-map"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>${nodes}</div>`;
+  }
+
+  function rewardMarkup(run) {
+    const reward = run.reward, full = run.potions.length >= rules.RUN.POTIONS;
+    const title = reward.kind === "chest" ? "置物櫃打開了" : reward.kind === "boss" ? "這一幕打完了！" : reward.kind === "elite" ? "強敵練完了！" : "練完了！";
+    const loot = [
+      reward.goldTaken ? "" : `<button type="button" class="loot gold" data-act="take-gold"><b>贊助金 +${reward.gold}</b><span>點一下收下</span></button>`,
+      reward.relic && !reward.relicTaken ? `<button type="button" class="loot relic" data-act="take-relic"><b>道具：${rules.RELICS[reward.relic].name}</b><span>${rules.RELICS[reward.relic].text}</span></button>` : "",
+      reward.potion && !reward.potionTaken ? `<button type="button" class="loot potion" data-act="take-potion" ${full ? "disabled" : ""}><b>飲料：${rules.POTIONS[reward.potion].name}</b><span>${full ? "包包滿了（最多帶 2 瓶）" : rules.POTIONS[reward.potion].text}</span></button>` : "",
+    ].join("");
+    const boss = reward.bossRelics?.length ? `<div class="pick-row"><h3>魔王道具：三件挑一件</h3><div class="loot-list">${reward.bossRelics.map(id =>
+      `<button type="button" class="loot relic boss" data-act="take-boss" data-id="${id}"><b>${rules.RELICS[id].name}</b><span>${rules.RELICS[id].text}</span></button>`).join("")}</div></div>` : "";
+    const cards = reward.cardTaken ? "" : `<div class="pick-row"><h3>挑一張加進牌組${reward.kind === "boss" ? "（都是大招）" : ""}</h3>
+      <div class="card-row">${reward.cards.map(id => runCard(id, { act: "take-card" })).join("")}</div>
+      <button type="button" class="run-skip" data-act="skip-card">都不要</button></div>`;
+    const waiting = !reward.cardTaken || reward.bossRelics?.length;
+    return `<div class="run-panel reward"><header><small>獎勵</small><h2>${title}</h2></header>
+      <div class="loot-list">${loot}</div>${boss}${cards}
+      <button type="button" class="run-go" data-act="leave-reward">${waiting ? "不拿了，繼續" : "繼續"}</button></div>`;
+  }
+
+  function restMarkup() {
+    const can = state.run.deck.some(id => rules.canUpgrade(id));
+    return `<div class="run-panel rest"><header><small>休息站</small><h2>只能選一件事做</h2></header>
+      <div class="choice-row">
+        <button type="button" class="choice" data-act="rest-sleep"><b>睡覺</b><span>精神 +${Math.min(rules.restHeal(state), state.maxMorale - state.morale)}（現在 ${state.morale} / ${state.maxMorale}），全身負荷歸零</span></button>
+        <button type="button" class="choice" data-act="rest-train" ${can ? "" : "disabled"}><b>特訓</b><span>挑一張牌升級：課表進度變 1.35 倍，黃牌白牌的撐住再 +3</span></button>
+      </div></div>`;
+  }
+
+  function shopMarkup(run) {
+    const shop = run.shop, gold = run.gold, full = run.potions.length >= rules.RUN.POTIONS;
+    const item = (kind, entry, index, name, text) => `<button type="button" class="loot ${kind} ${entry.sold ? "sold" : ""}" data-act="buy-${kind}" data-index="${index}"
+      ${entry.sold || gold < entry.price || (kind === "potion" && full) ? "disabled" : ""}><b>${name}</b><span>${entry.sold ? "賣掉了" : text}</span><em>${entry.price}</em></button>`;
+    return `<div class="run-panel shop"><header><small>福利社</small><h2>你有 ${gold} 贊助金</h2></header>
+      <div class="card-row">${shop.cards.map((entry, index) => entry.sold ? `<span class="run-card sold-slot">賣掉了</span>` : runCard(entry.id, { act: "buy-card", index, price: entry.price, disabled: gold < entry.price })).join("")}</div>
+      <div class="loot-list">${shop.relics.map((entry, index) => item("relic", entry, index, `道具：${rules.RELICS[entry.id].name}`, rules.RELICS[entry.id].text)).join("")}
+        ${shop.potions.map((entry, index) => item("potion", entry, index, `飲料：${rules.POTIONS[entry.id].name}`, full ? "包包滿了（最多帶 2 瓶）" : rules.POTIONS[entry.id].text)).join("")}
+        <button type="button" class="loot remove" data-act="shop-remove" ${shop.removed || gold < run.removeCost ? "disabled" : ""}><b>丟掉一張牌</b><span>${shop.removed ? "這間店已經丟過了" : "牌組愈精簡，好牌愈常抽到"}</span><em>${run.removeCost}</em></button></div>
+      <button type="button" class="run-go" data-act="leave-node">離開福利社</button></div>`;
+  }
+
+  function eventMarkup(run) {
+    const info = rules.RUN_EVENTS[run.event];
+    return `<div class="run-panel event"><header><small>突發狀況</small><h2>${info.title}</h2></header><p class="event-story">${info.text}</p>
+      <div class="choice-row">${info.choices.map(choice => `<button type="button" class="choice" data-act="event" data-id="${choice.id}" ${choice.need && run.gold < choice.need ? "disabled" : ""}><b>${choice.label}</b><span>${choice.detail}</span></button>`).join("")}</div></div>`;
+  }
+
+  function overMarkup(run) {
+    return `<div class="run-panel over ${run.cleared ? "cleared" : ""}"><header><small>第 ${state.runNumber} 輪結算</small><h2>${run.cleared ? "三幕全部通關！" : `精神歸零，停在第 ${run.act} 幕`}</h2></header>
+      <div class="over-score"><b>${run.score}</b><span>/ 10 分</span></div>
+      <ul class="over-list"><li>練完的機器 <b>${run.fights}</b> 台（魔王 ${run.bosses || 0}、強敵 ${run.elites}）</li><li>實戰 <b>${state.wins}</b> 勝 ${state.losses} 敗</li>
+        <li>牌組 <b>${run.deck.length}</b> 張、道具 <b>${run.relics.length}</b> 件</li><li>${run.graduated ? "這位英雄會登錄名人堂" : "還沒打進第二幕，這位英雄不登錄名人堂"}</li></ul>
+      <button type="button" class="run-go" data-act="new-run">養下一位英雄</button></div>`;
+  }
+
+  function deckMarkup(run) {
+    const mode = deckMode.mode, fighting = state.phase === "training";
+    const title = { view: `牌組 ${run.deck.length} 張`, upgrade: "挑一張牌升級", remove: "挑一張牌丟掉" }[mode];
+    const piles = mode === "view" && fighting ? `<p class="deck-note">這一場：牌庫 ${state.drawPile.length} 張、用過 ${state.discard.length} 張、手上 ${state.hand.length} 張。牌庫抽完會把用過的洗回來。</p>` : "";
+    const items = mode !== "view" ? "" : `<ul class="deck-relics">${run.relics.map(id => `<li><b>${rules.RELICS[id].name}</b>${rules.RELICS[id].text}</li>`).join("")}${run.potions.map(id => `<li><b>飲料・${rules.POTIONS[id].name}</b>${rules.POTIONS[id].text}</li>`).join("")}</ul>`;
+    return `<div class="deck-sheet"><header><h2>${title}</h2><button type="button" class="run-skip" data-act="deck-close">${mode === "view" ? "關閉" : "取消"}</button></header>${piles}${items}
+      <div class="card-row wrap">${run.deck.map((id, index) => runCard(id, { act: mode === "view" ? "" : "deck-pick", index, disabled: mode === "upgrade" && !rules.canUpgrade(id) })).join("")}</div></div>`;
+  }
+
+  function renderRun() {
+    const run = state.run, layer = $("#runLayer");
+    if (!run || !layer) return;
+    const onMap = state.phase === "map";
+    layer.hidden = !onMap;
+    const top = `${$(".game-header").offsetHeight}px`;
+    layer.style.top = top;
+    $("#deckOverlay").style.top = top;
+    refs.trainingScreen.hidden = state.phase !== "training";
+    // 上方那一條：第幾幕、精神、贊助金、道具、飲料、牌組
+    $("#floorLabel").textContent = `第 ${run.act} 幕・${run.at === "boss" ? "魔王" : `第 ${run.visited.length} 站`}`;
+    $("#moraleMax").textContent = state.maxMorale;
+    $("#goldNumber").textContent = run.gold;
+    $("#deckSize").textContent = run.deck.length;
+    $("#relicRow").innerHTML = run.relics.map(id => `<button type="button" class="relic-chip ${rules.RELICS[id].boss ? "boss" : ""}" data-act="relic-tip" data-id="${id}" title="${rules.RELICS[id].text}">${rules.RELICS[id].name}</button>`).join("");
+    $("#potionRow").innerHTML = Array.from({ length: rules.RUN.POTIONS }, (_, index) => {
+      const id = run.potions[index];
+      return id ? `<button type="button" class="potion-chip ${armedPotion === index ? "armed" : ""}" data-act="potion" data-index="${index}" title="${rules.POTIONS[id].text}">${rules.POTIONS[id].name}</button>` : `<span class="potion-chip empty">空瓶位</span>`;
+    }).join("");
+    const tip = $("#runTip");
+    tip.textContent = runTip;
+    tip.hidden = !runTip;
+    const deck = $("#deckOverlay");
+    deck.hidden = !deckMode;
+    deck.innerHTML = deckMode ? deckMarkup(run) : "";
+    if (!onMap) return;
+    const view = run.screen === "reward" && run.reward ? rewardMarkup(run) : run.screen === "rest" ? restMarkup() : run.screen === "shop" && run.shop ? shopMarkup(run)
+      : run.screen === "event" && run.event ? eventMarkup(run) : run.screen === "over" ? overMarkup(run) : mapMarkup(run);
+    const key = run.screen === "map" || !["reward", "rest", "shop", "event", "over"].includes(run.screen) ? "map" : run.screen;
+    layer.dataset.view = key;
+    layer.dataset.kind = key === "reward" ? run.reward?.kind || "" : "";
+    if (layer.dataset.markup !== view) {
+      layer.dataset.markup = view;
+      $("#runView").innerHTML = view;
+      // 小螢幕的地圖比畫面高：畫完捲到現在可以走的那一點
+      const here = key === "map" && $("#runView .map-node.open");
+      if (here) here.scrollIntoView({ block: "center" }); else $("#runView").scrollTop = 0;
+    }
+  }
+
+  function leaveReward() {
+    const run = state.run;
+    if (run.reward?.kind === "boss") {
+      if (!rules.nextAct(state)) { endRun(true); return; }
+      state.day = rules.RUN.SHOWDOWN_DAY[run.act - 1];
+      sayHero(`第 ${run.act} 幕！機器看起來更兇了。`);
+    } else rules.leaveNode(state);
+  }
+
+  function enterFight() {
+    state.phase = "training";
+    state.turnState = "player";
+    state.busy = false;
+    state.selectedCardId = null;
+    state.previewCardId = null;
+    refs.opponentActionLabel.textContent = "正在觀察你的菜單";
+    const machine = rules.machineOf(state);
+    addLog(`遇到「${machine.name}」（${state.foe.kind === "boss" ? "魔王" : state.foe.kind === "elite" ? "強敵" : "一般"}）`);
+    meta?.sfx("turn");
+    sayHero(state.foe.kind === "boss" ? `是「${machine.name}」……這一幕的魔王，助手幫我撐住！` : state.foe.kind === "elite" ? `這台「${machine.name}」被改裝過，小心它塞痠痛牌給我。` : `今天是「${machine.name}」，菜單交給你了。`);
+  }
+
+  function runAction(button) {
+    const run = state.run, act = button.dataset.act, id = button.dataset.id, index = Number(button.dataset.index);
+    if (!run || state.busy) return;
+    runTip = "";
+    if (act !== "potion") armedPotion = -1;
+    if (act === "relic-tip") runTip = `${rules.RELICS[id].name}：${rules.RELICS[id].text}`;
+    else if (act === "potion") {
+      const potion = rules.POTIONS[run.potions[index]];
+      const fighting = state.phase === "training" && state.turnState === "player" && !state.trainingResolved;
+      if (!potion) return;
+      if (!fighting && !(potion.anytime && state.phase !== "battle")) runTip = `${potion.name}（${potion.text}）：打機器、輪到你的時候才能喝`;
+      else if (armedPotion !== index) { armedPotion = index; runTip = `${potion.name}：${potion.text}。再點一次就喝掉`; }
+      else { armedPotion = -1; rules.usePotion(state, index); meta?.sfx("eat"); addLog(`喝了${potion.name}`); sayHero(`${potion.name}！${potion.text}。`); }
+    } else if (act === "deck-open") deckMode = deckMode ? null : { mode: "view" };
+    else if (act === "deck-close") deckMode = null;
+    else if (act === "deck-pick") {
+      const mode = deckMode, name = CARD_BY_ID[run.deck[index]]?.name;
+      let done = false;
+      if (mode.from === "rest") { done = rules.upgradeCard(state, index); if (done) { addLog(`休息站特訓：${name} 升級`); rules.leaveNode(state); } }
+      else if (mode.from === "shop") { done = rules.buyShop(state, "remove", index); if (done) addLog(`福利社丟掉：${name}`); }
+      else if (mode.from === "event") { const result = rules.resolveRunEvent(state, mode.choice, index); done = Boolean(result); if (done) { addLog(`事件：${result.message}`); sayHero(result.message); runTip = result.message; rules.leaveNode(state); } }
+      if (done) { deckMode = null; meta?.sfx("train"); }
+    } else if (state.phase !== "map") return;
+    else if (act === "node") {
+      const node = rules.enterNode(state, id);
+      if (!node) return;
+      meta?.sfx("click");
+      if (run.screen === "fight") enterFight();
+    } else if (act === "take-gold" || act === "take-relic" || act === "take-potion") { if (rules.takeReward(state, act.slice(5))) meta?.sfx("click"); }
+    else if (act === "take-card") { if (rules.takeReward(state, "card", id)) { meta?.sfx("draw"); addLog(`拿了新牌：${CARD_BY_ID[id].name}`); } }
+    else if (act === "skip-card") rules.takeReward(state, "skip");
+    else if (act === "take-boss") { if (rules.takeReward(state, "boss", id)) { meta?.sfx("crit"); addLog(`魔王道具：${rules.RELICS[id].name}`); } }
+    else if (act === "leave-reward") leaveReward();
+    else if (act === "leave-node") rules.leaveNode(state);
+    else if (act === "rest-sleep") { rules.restSleep(state); addLog("休息站睡覺"); meta?.sfx("eat"); sayHero("睡飽了！"); rules.leaveNode(state); }
+    else if (act === "rest-train") deckMode = { mode: "upgrade", from: "rest" };
+    else if (act === "buy-card" || act === "buy-relic" || act === "buy-potion") { if (rules.buyShop(state, act.slice(4), index)) meta?.sfx("click"); }
+    else if (act === "shop-remove") deckMode = { mode: "remove", from: "shop" };
+    else if (act === "event") {
+      const choice = rules.RUN_EVENTS[run.event].choices.find(item => item.id === id);
+      if (choice?.choose) deckMode = { mode: choice.choose, from: "event", choice: id };
+      else { const result = rules.resolveRunEvent(state, id); if (result) { addLog(`事件：${result.message}`); sayHero(result.message); runTip = result.message; rules.leaveNode(state); meta?.sfx("train"); } }
+    } else if (act === "new-run") {
+      const graduated = run.graduated;
+      state.runNumber += 1;
+      resetGame();
+      persistGame();
+      if (graduated) void meta?.showGraduation();
+      return;
+    }
+    updateAll();
+  }
+
+  // 大招牌打出去：整條黑底黃字的章蓋在英雄上方
+  function ultimateStamp(name) {
+    const box = refs.trainingZone.getBoundingClientRect();
+    const [x, y] = frameLocal(box.left + box.width / 2, box.top + box.height * .3);
+    const stamp = document.createElement("b");
+    stamp.className = "grid-stamp learned ult-card";
+    stamp.textContent = `大招・${name}`;
+    stamp.style.left = `${x}px`;
+    stamp.style.top = `${y}px`;
+    frame.append(stamp);
+    meta?.sfx("crit");
+    setTimeout(() => stamp.remove(), 1500);
   }
 
   // 中途事件面板：蓋在手牌區（檢視區下緣），選完才能出牌

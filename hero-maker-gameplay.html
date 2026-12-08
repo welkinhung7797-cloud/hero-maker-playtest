@@ -4,13 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=1280, viewport-fit=cover">
   <meta name="theme-color" content="#11172a">
-  <title>英雄製造所 — 十日英雄養成</title>
+  <title>英雄製造所 — 三幕英雄養成</title>
   <link rel="stylesheet" href="hero-maker-gameplay.css">
   <link rel="stylesheet" href="hero-maker-steam.css">
   <link rel="stylesheet" href="hero-maker-arena.css">
   <link rel="stylesheet" href="hero-maker-comic.css">
   <link rel="stylesheet" href="hero-maker-ux.css">
   <link rel="stylesheet" href="hero-maker-v2.css">
+  <link rel="stylesheet" href="hero-maker-run.css">
   <script type="importmap">
     { "imports": { "three": "./assets/vendor/three-r160/three.module.min.js" } }
   </script>
@@ -26,15 +27,20 @@
             <h1>HERO MAKER</h1>
             <p>ASSISTANT SHIFT</p>
           </div>
-          <span>十日養成</span>
+          <span>三幕養成</span>
           <a class="hero-style-lab-link" href="hero-maker-style-lab.html">3D 美術概念</a>
         </div>
 
         <div class="top-run-status">
-          <strong>第 <b id="dayNumber">1</b> / 10 天</strong>
+          <strong id="floorLabel">第 1 幕</strong>
+          <b id="dayNumber" hidden>1</b>
           <b id="loadNumber" hidden>0</b>
-          <strong>精神 <b id="moraleNumber">30</b> / 30</strong>
-          <strong><b id="heroBuildLabel">普通見習英雄</b></strong>
+          <strong class="rb-hp">精神 <b id="moraleNumber">70</b> / <b id="moraleMax">70</b></strong>
+          <strong class="rb-gold">贊助金 <b id="goldNumber">0</b></strong>
+          <span class="rb-relics" id="relicRow"></span>
+          <span class="rb-potions" id="potionRow"></span>
+          <button class="rb-deck" id="deckButton" type="button" data-act="deck-open">牌組・道具 <b id="deckSize">10</b></button>
+          <strong hidden><b id="heroBuildLabel">普通見習英雄</b></strong>
           <span id="runRecord">第 1 輪 · 0 勝 0 敗</span>
           <span id="saveStatus" role="status">正在讀取進度</span>
         </div>
@@ -94,11 +100,11 @@
               <div class="drop-zones" id="hero3DTargets" role="group" aria-label="把卡牌放到部位"></div>
               <div class="hero-speech" id="heroSpeech" aria-live="polite"></div>
               <!-- 2026-12-08 重作：畫面只留英雄＋精神、機器＋課表、套餐盤、手牌；其他想看才看 -->
-              <div class="spirit-bar" id="spiritBar" title="精神：扣到 0 今天的訓練就失敗">
+              <div class="spirit-bar" id="spiritBar" title="精神：整輪共用，扣到 0 這一輪就結束">
                 <small>精神</small>
                 <div class="spirit-track"><u id="spiritGhost"></u><i id="spiritFill"></i></div>
                 <b id="spiritText">30 / 30</b>
-                <em id="braceBadge" title="撐住：擋掉這回合的扣精神，回合結束歸零">撐住 0</em>
+                <em id="braceBadge" title="撐住：擋掉這回合的扣精神。回合結束就歸零">撐住 0</em>
               </div>
               <div class="machine" id="machinePanel">
                 <div class="machine-intent" id="machineIntent" title="這回合結束時，機器會扣你這麼多精神">
@@ -106,17 +112,19 @@
                   <b id="incomingNumber">-3</b>
                   <span id="incomingDetail"></span>
                 </div>
+                <small id="machineNext"></small>
                 <div class="machine-body">
+                  <div class="machine-art"><img id="machineArt" alt="" draggable="false"></div>
                   <small class="machine-kicker">今天的訓練機器</small>
                   <strong id="machineName"></strong>
-                  <div class="machine-bar" title="課表：打到 100 就練完，可以出戰"><i id="courseFill"></i><b id="courseText">0 / 100</b></div>
+                  <div class="machine-bar" title="課表：打滿就練完這台機器"><i id="courseFill"></i><b id="courseText">0 / 100</b></div>
                   <div class="machine-fit" id="machineFit"></div>
-                  <p id="machineStory"></p>
-                  <small id="machineNext"></small>
-                  <small id="machineFoe"></small>
+                  <div class="machine-note"><p id="machineStory"></p><small id="machineFoe"></small></div>
                 </div>
               </div>
               <div class="meal-tray" id="mealTray"></div>
+              <!-- 身體格子：牌是積木，放進對應部位；排滿一個部位＝練滿，累積三次學會大招 -->
+              <div class="body-grid" id="bodyGrid" aria-label="身體格子"></div>
               <button class="hero-info-button" id="heroInfoButton" type="button" aria-pressed="false">英雄資料</button>
               <!-- 下一步提示：一次只講一件事，放在檢視區下緣 -->
               <div class="ux-hint" id="uxHint" role="status"></div>
@@ -134,7 +142,7 @@
             <div class="energy-pips" id="energyPips" aria-label="剩餘能量"></div>
 
             <div class="load-risk-axis ux-load" aria-label="訓練進度">
-              <div class="load-axis-label"><span>訓練進度</span><b><span id="loadAxisNumber">0</span> / 100</b></div>
+              <div class="load-axis-label"><span>訓練進度</span><b><span id="loadAxisNumber">0</span></b></div>
               <div class="collision-track">
                 <i class="load-fill" id="loadFill"></i>
                 <i class="risk-fill" id="riskFill"></i>
@@ -157,7 +165,7 @@
             <div class="ux-pile ux-draw" title="牌庫：還沒抽到的牌"><b id="deckCount">0</b><small>牌庫</small></div>
             <div class="ux-pile ux-discard" title="用過的牌"><b id="discardCount">0</b><small>用過</small></div>
 
-            <button class="refresh-hand-button" id="refreshHandButton" type="button">
+            <button class="refresh-hand-button" id="refreshHandButton" type="button" hidden>
               <span>換一手牌</span>
               <small>出牌前可以免費換一次</small>
             </button>
@@ -197,6 +205,11 @@
           </div>
         </section>
       </section>
+
+      <!-- 爬塔：地圖、獎勵、休息站、福利社、事件、結算都畫在這一層；牌組清單另外一層蓋在最上面 -->
+      <section class="run-layer" id="runLayer" hidden><div class="run-view" id="runView"></div></section>
+      <p class="run-tip" id="runTip" role="status" hidden></p>
+      <div class="deck-overlay" id="deckOverlay" hidden></div>
 
       <section class="battle-screen" id="battleScreen" hidden>
         <div class="battle-sky" aria-hidden="true">

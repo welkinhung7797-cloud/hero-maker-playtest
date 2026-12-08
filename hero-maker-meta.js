@@ -152,7 +152,7 @@
     <section class="meta-screen hall-screen" id="hallScreen" hidden>
       <header><h2>英雄名人堂</h2><p id="hallSummary"></p><button id="hallBack" type="button">返回</button></header>
       <ol class="hall-list" id="hallList"></ol>
-      <div class="hall-stage"><div class="hall-hero" id="hallHero"></div><p id="hallCaption">還沒有畢業的英雄。完成十日養成就會登錄在這裡。</p></div>
+      <div class="hall-stage"><div class="hall-hero" id="hallHero"></div><p id="hallCaption">還沒有畢業的英雄。打進第二幕的英雄就會登錄在這裡。</p></div>
     </section>
     <section class="meta-screen duel-screen" id="duelScreen" hidden>
       <header><h2>挑戰擂台</h2><p id="duelSummary"></p><button id="duelBack" type="button">返回</button></header>
@@ -215,14 +215,16 @@
       <div class="settings-card intro-card">
         <h2>助手上工須知</h2>
         <ol>
-          <li><b>你是英雄的助手。</b>每天有一台訓練機器等著，把牌拖到英雄身上的部位（頭、手、身體、屁股、腳），把機器的<b>課表練到 100</b> 就能出戰。</li>
+          <li><b>你是英雄的助手。</b>一輪有三幕，每一幕是一張往上走的地圖。挑一條路，走過就不能回頭，最上面是那一幕的魔王機器。</li>
+          <li><b>遇到訓練機器就出牌。</b>每回合 3 點能量、抽 5 張牌，把牌拖到英雄身上的部位，把機器的<b>課表打滿</b>就贏。回合結束手牌全丟，下回合抽新的。</li>
+          <li><b>機器每回合都會扣精神</b>，右上角的大數字就是這回合會扣多少。黃色裝置和白色恢復可以「撐住」擋掉它。<b>精神整輪共用</b>，扣到 0 這一輪就結束。</li>
           <li><b>照 1 → 2 → 3 上菜。</b>前菜、主菜、收尾照順序出完就是一套套餐，收尾那張進度大幅加成，還會回精神、多抽牌。順序亂了會打折。</li>
-          <li><b>看顏色就知道是哪種牌。</b>紅色餐點回一點精神，藍色訓練進度高但比較累，黃色裝置和白色恢復可以「撐住」，擋掉機器這回合的攻擊。</li>
-          <li><b>機器每回合都會扣精神</b>，右上角那個大數字就是這回合會扣多少，下一回合出什麼招也會先講。精神歸零就只能帶傷出戰。每台機器有適合和不適合的牌種，開場會寫。</li>
-          <li>每張牌都會讓那個部位變大或變長，還可能帶上火、水、風、地、電。<b>長相就是戰鬥方式。</b></li>
-                              <li>十天後畢業。贏越多場名聲越高，事務所升級會解鎖新菜單，下一位英雄開局更壯。</li>
+          <li><b>牌組是你一路組出來的。</b>每練完一台機器可以三張挑一張加進牌組。標著<b>大招</b>的牌最強；休息站可以把牌升級，福利社可以把爛牌丟掉。</li>
+          <li><b>道具和飲料。</b>強敵機器、置物櫃、福利社會給道具，整輪有效；飲料最多帶兩瓶，危急的時候點上面那一條喝掉。</li>
+          <li>每張牌都會讓那個部位變大或變長，還可能帶上火、水、風、地、電。<b>長相就是戰鬥方式</b>：每一幕魔王之後有一場英雄自己打的實戰，贏了回精神、拿魔王道具。</li>
+          <li>三幕打完就畢業。評分越高名聲越高，事務所升級會解鎖新牌，下一位英雄開局更壯。</li>
         </ol>
-        <div class="title-actions"><button id="introClose" type="button" class="primary">開始第一天</button></div>
+        <div class="title-actions"><button id="introClose" type="button" class="primary">出發</button></div>
       </div>
     </section>
     <section class="meta-screen settings-screen" id="settingsScreen" hidden>
@@ -283,7 +285,7 @@
   async function showTitle() {
     show("title");
     const saved = globalThis.HeroMakerSave?.load();
-    $("#titleStart").textContent = saved && (saved.day > 1 || saved.playedCount > 0) ? `繼續養成（第 ${saved.day} 天）` : "開始養成";
+    $("#titleStart").textContent = saved && saved.run.screen !== "over" && (saved.run.act > 1 || saved.run.visited.length > 0) ? `繼續養成（第 ${saved.run.act} 幕・第 ${saved.run.visited.length} 站）` : "開始養成";
     $("#titleOffice").textContent = `${rankName()}｜事務所第 ${level()} 級｜名聲 ${data.fame}｜已畢業 ${data.hall.length} 位英雄`;
     try {
       const view = await viewer("titleHero");
@@ -315,7 +317,7 @@
       list.querySelectorAll("button").forEach(item => item.classList.toggle("active", item === button));
       view?.update(entry.appearance || {});
       view?.playOnce("victory", 1.2);
-      $("#hallCaption").textContent = `${entry.name}｜${entry.wins} 勝 ${entry.losses} 敗｜評級 ${grade(entry.wins)}`;
+      $("#hallCaption").textContent = `${entry.name}｜評分 ${entry.wins} / 10｜評級 ${grade(entry.wins)}`;
     };
     data.hall.forEach((entry, index) => {
       const item = document.createElement("li");
@@ -324,13 +326,13 @@
       button.innerHTML = `<b></b><span></span><em></em>`;
       button.querySelector("b").textContent = grade(entry.wins);
       button.querySelector("span").textContent = entry.name;
-      button.querySelector("em").textContent = `第 ${entry.runNumber} 輪・${entry.wins} 勝 ${entry.losses} 敗`;
+      button.querySelector("em").textContent = `第 ${entry.runNumber} 輪・評分 ${entry.wins} / 10`;
       button.addEventListener("click", () => { sfx("click"); pick(entry, button); });
       item.append(button);
       list.append(item);
       if (index === 0) pick(entry, button);
     });
-    if (!data.hall.length) { view?.update({}); $("#hallCaption").textContent = "還沒有畢業的英雄。完成十日養成就會登錄在這裡。"; }
+    if (!data.hall.length) { view?.update({}); $("#hallCaption").textContent = "還沒有畢業的英雄。打進第二幕的英雄就會登錄在這裡。"; }
   }
 
   // ── 角色代碼（2026-12-06 業主「記錄自己的角色代碼來挑戰其他角色」）──
@@ -537,7 +539,7 @@
   async function setDuelSide(which, hero) {
     if (which === "mine") duelMine = hero; else duelRival = hero;
     const id = which === "mine" ? "duelMine" : "duelRival";
-    $(`#${id}Caption`).textContent = hero ? describe(hero) : which === "mine" ? "還沒有帶代碼的畢業英雄。完成十日養成就會出現在這裡。" : "貼上代碼後按「載入對手」。";
+    $(`#${id}Caption`).textContent = hero ? describe(hero) : which === "mine" ? "還沒有帶代碼的畢業英雄。打進第二幕的英雄就會出現在這裡。" : "貼上代碼後按「載入對手」。";
     if (which === "mine") $("#duelMineCode").value = hero?.code || "";
     $("#duelFight").disabled = !(duelMine && duelRival);
     const view = await viewer(id).catch(() => null);
@@ -640,7 +642,7 @@
     sfx("graduate");
     $("#graduateName").textContent = entry.name;
     $("#graduateGrade").textContent = grade(entry.wins);
-    $("#graduateRecord").textContent = `十日實戰 ${entry.wins} 勝 ${entry.losses} 敗，已登錄英雄名人堂。`;
+    $("#graduateRecord").textContent = `這一輪評分 ${entry.wins} / 10，已登錄英雄名人堂。`;
     $("#graduateFame").textContent = `名聲 +${entry.wins}（累計 ${data.fame}）｜${rankName()}第 ${level()} 級${leveled ? "：事務所升級！下一位英雄開局更壯。" : ""}${unlocked.length ? `解鎖新菜單：${unlocked.join("、")}。` : ""}`;
     $("#graduateCode").value = entry.code || "";
     $("#graduateCodex").textContent = entry.found?.length ? `圖鑑新發現：${entry.found.join("、")}。` : "";
@@ -688,10 +690,10 @@
   }
 
   layer.addEventListener("click", event => { if (event.target.closest("button")) { ensureAudio(); startMusic(); } }, true);
-  // 開場選基礎：只有「全新的一位英雄」（第 1 天、一張牌都還沒出）才會問，接續進度不問
+  // 開場選基礎：只有「全新的一位英雄」（第一幕、地圖上一站都還沒走）才會問，接續進度不問
   const isFreshHero = () => {
     const saved = globalThis.HeroMakerSave?.load();
-    return !saved || (saved.day === 1 && saved.playedCount === 0 && saved.phase === "training");
+    return !saved || (saved.run.act === 1 && saved.run.visited.length === 0 && saved.phase === "map");
   };
   const BODY_IDS = ["male", "female", "neutral"], SPECIES_IDS = ["human", "wolf", "cat", "rabbit"];
   function announceBase() {
