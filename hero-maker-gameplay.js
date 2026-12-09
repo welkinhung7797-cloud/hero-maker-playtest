@@ -417,11 +417,11 @@
     refs.hero3DToggle.addEventListener("click", toggleHeroPreview);
     frame.addEventListener("click", event => {
       const button = event.target.closest("[data-act]");
-      if (button && !button.disabled && button.dataset.act) runAction(button);
+      if (button && !button.disabled && button.getAttribute("aria-disabled") !== "true" && button.dataset.act) runAction(button);
     });
     frame.addEventListener("mouseover", event => {
-      const node = event.target.closest(".map-node[data-type]"), tip = $("#mapTip");
-      if (node && tip) tip.textContent = `${NODE_INFO[node.dataset.type][1]}：${NODE_INFO[node.dataset.type][2]}`;
+      const node = event.target.closest("#runView [data-type]"), tip = $("#mapTip");
+      if (tip) tip.textContent = node ? `${NODE_INFO[node.dataset.type][1]}：${NODE_INFO[node.dataset.type][2]}` : tip.dataset.default;
     });
     let aimFrame = 0, aimPoint = null;
     document.addEventListener("pointermove", pointerEvent => {
@@ -1049,8 +1049,8 @@
     $("#mealTray").innerHTML = `<small>套餐</small>` + [["前菜", 1], ["主菜", 2], ["收尾", 3]].map(([role, order]) => {
       const item = find(role), card = item ? CARD_BY_ID[item.cardId] : null;
       return `<span class="slot ${card ? `filled tone-${toneOf(card.group)}` : ""} ${!card && role === nextRole ? "next" : ""}"><b>${order}</b><em>${role}</em><i>${card ? card.name : ""}</i></span>`;
-    }).join("") + `<span class="tray-side ${sides ? "on" : ""}" title="套餐進行中才能加配菜，每道配菜讓收尾再多 0.15 倍（最多兩道）">配菜 ${sides}</span>`
-      + `<strong title="照 1 → 2 → 3 的順序上菜，上到收尾就算吃完一整套：這張收尾的課表進度乘 ${finish.toFixed(2)}、精神 +${rules.TRAIN.FINISH_SPIRIT}、多抽 ${rules.TRAIN.FINISH_DRAW} 張">吃完 ×${finish.toFixed(2)}</strong>`;
+    }).join("");
+    $("#mealTray").title = `照 1 → 2 → 3 的順序出牌就是一套：第 3 張進度乘 ${finish.toFixed(2)}、精神 +${rules.TRAIN.FINISH_SPIRIT}、多抽 ${rules.TRAIN.FINISH_DRAW} 張`;
   }
 
   function getRiskDamage(risk) {
@@ -1192,16 +1192,18 @@
     $("#incomingNumber").textContent = incoming.total > 0 ? `-${incoming.total}` : "擋住";
     $("#machineIntent").classList.toggle("big", incoming.intent.big);
     $("#machineIntent").classList.toggle("safe", incoming.total === 0);
-    $("#incomingDetail").textContent = [incoming.hit || incoming.brace ? `出招 ${incoming.base}` : "", incoming.hit ? `出的牌多扣 +${incoming.hit}` : "", incoming.brace ? `撐住 -${incoming.brace}` : ""].filter(Boolean).join("　");
-    $("#machineNext").textContent = `下一回合　${next.name}　精神 -${next.damage}${next.big ? "　大招" : ""}${next.clog ? "　塞痠痛" : ""}`;
-    $("#machineNext").classList.toggle("big", next.big);
+    $("#incomingDetail").textContent = "";
+    $("#machineIntent").title = ["回合結束時扣這麼多精神", incoming.hit || incoming.brace ? `出招 ${incoming.base}` : "", incoming.hit ? `出的牌多扣 +${incoming.hit}` : "", incoming.brace ? `撐住 -${incoming.brace}` : "",
+      `下一回合：${next.name}，精神 -${next.damage}${next.big ? "（大招）" : ""}`, `適合 ${machine.likes}${machine.hates ? `、不適合 ${machine.hates}` : ""}`].filter(Boolean).join("｜");
+    $("#machineNext").textContent = "";
+    $("#machineNext").classList.remove("big", "done");
     if (state.trainingResolved) {
       // 練完（或精神歸零）之後機器停下來，不再顯示會扣多少
       $("#machineMove").textContent = state.trainingOutcome === "failure" ? "精神歸零" : "練完了";
       $("#incomingNumber").textContent = state.trainingOutcome === "failure" ? "失敗" : "完成";
       $("#incomingDetail").textContent = "";
       $("#machineNext").textContent = state.trainingOutcome === "failure" ? "這一輪到這裡為止" : kind === "boss" ? "按右下的「出戰」" : "按右下的「領獎勵」";
-      $("#machineNext").classList.remove("big");
+      $("#machineNext").classList.add("done");
       $("#machineIntent").classList.remove("big");
       $("#machineIntent").classList.add("safe");
     }
@@ -1236,8 +1238,8 @@
       const wipes = view.order === "restart" && state.combo.length > 1;
       const kitLine = [wipes ? "會清掉排到一半的套餐" : "", view.brace ? `撐住 ${view.brace}` : "", view.heal ? `精神 +${view.heal}` : "", view.hit ? `多扣 ${view.hit}` : ""].filter(Boolean).join("・");
       const centerOffset = index - (handCount - 1) / 2;
-      const fanRotate = centerOffset * (handCount <= 5 ? 4 : 2.3);
-      const fanY = Math.abs(centerOffset) * (handCount <= 5 ? .52 : .28);
+      const fanRotate = centerOffset * (handCount <= 5 ? 1.6 : 1.1);
+      const fanY = Math.abs(centerOffset) * .14;
       return `
         <button
           class="menu-card tone-${view.tone} ${card.plus ? "plus" : ""} ${card.status ? "status" : ""} ${isSelected ? "selected" : ""} ${lockReason ? "locked" : ""} ${view.fit ? `fit-${view.fit}` : ""} ${view.order === "wrong" ? "off-order" : ""} ${wipes ? "wipes" : ""}"
@@ -1256,15 +1258,10 @@
             <em class="kc-group">${card.group}</em>
           </span>
           <span class="kc-cost" aria-hidden="true">${card.cost}</span>
-          <span class="kc-role" aria-hidden="true"><b>${roleMark}</b>${card.recipeRole}</span>
+          ${roleMark ? `<span class="kc-role" aria-hidden="true" title="套餐的第 ${roleMark} 道：${card.recipeRole}"><b>${roleMark}</b></span>` : ""}
           ${rules.rarityOf(card) === "rare" ? '<span class="kc-ult">大招</span>' : ""}
-          ${view.fit ? `<span class="kc-fit">${view.fit === "like" ? "適合" : "不適合"}</span>` : ""}
           <span class="kc-title"><h3>${card.name}</h3></span>
-          <div class="kc-plan"><b class="${swing}">課表 +${view.progress}</b>${kitLine ? `<span>${kitLine}</span>` : ""}</div>
-          <div class="kc-tags">
-            ${faceTags(card).slice(0, 2).map(tag => `<span class="${tag.kind || ""}">${tag.text}</span>`).join("")}
-          </div>
-          <span class="kc-foot"><b>${card.group}</b><i>${targetLabel(card.targets)}</i></span>
+          <div class="kc-plan"><b class="${swing}">${card.status ? "打不出去" : `課表 +${view.progress}`}</b>${kitLine ? `<span>${kitLine}</span>` : ""}</div>
           ${lockReason ? `<span class="card-lock-reason">${lockReason}</span>` : ""}
         </button>
       `;
@@ -1574,7 +1571,7 @@
       : card ? `把「${card.name}」放到英雄身上亮起來的部位`
       : !playable ? "沒有能出的牌了，按右邊的「結束回合」"
       : state.studyDay ? "閉關研究中：這一場出的牌全部變成頭腦"
-      : state.playedCount === 0 && !state.run?.fights ? "把牌拖到英雄身上：照 1 → 2 → 3 出是一套套餐；黃牌、白牌可以撐住機器的出招"
+      : state.playedCount === 0 && !state.run?.fights ? "把牌拖到英雄身上"
       : rules.trainingIncoming(state).intent.big && rules.trainingIncoming(state).total >= 6 ? "這回合是大招：出黃牌或白牌可以撐住"
       : "繼續出牌，或按「結束回合」";
     hint.textContent = text;
@@ -2295,27 +2292,36 @@
     const spot = node => {
       const seed = [...node.id].reduce((total, letter) => total + letter.charCodeAt(0) * 7, 0);
       const x = node.type === "boss" ? 50 : 12 + node.col * (76 / (cols - 1)) + (seed % 7) - 3;
-      const y = 93 - node.row * (84 / rows) + (node.type === "boss" ? 0 : (seed % 3) - 1);
+      const y = node.type === "boss" ? 9 : 85 - node.row * (64 / (rows - 1)) + (seed % 3) - 1;
       return [x, y];
     };
+    const START = [50, 96];
     const lines = run.map.nodes.flatMap(node => node.next.map(nextId => {
       const target = rules.nodeOf(run, nextId), [x1, y1] = spot(node), [x2, y2] = spot(target);
       const walked = visited.has(node.id) && visited.has(nextId), ahead = node.id === run.at && open.has(nextId);
       return `<line class="${walked ? "walked" : ahead ? "ahead" : ""}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"></line>`;
+    })).concat(run.at ? [] : [...open].map(id => {
+      const [x2, y2] = spot(rules.nodeOf(run, id));
+      return `<line class="ahead" x1="${START[0]}" y1="${START[1]}" x2="${x2}" y2="${y2}"></line>`;
     })).join("");
     const nodes = run.map.nodes.map(node => {
-      const [x, y] = spot(node), info = NODE_INFO[node.type];
-      const cls = [node.type, open.has(node.id) ? "open" : "", visited.has(node.id) ? "done" : "", node.id === run.at ? "here" : ""].join(" ");
+      const [x, y] = spot(node), info = NODE_INFO[node.type], isOpen = open.has(node.id);
+      const cls = [node.type, isOpen ? "open" : "", visited.has(node.id) ? "done" : "", node.id === run.at ? "here" : ""].join(" ");
       return `<button type="button" class="map-node ${cls}" style="left:${x}%;top:${y}%" data-act="node" data-id="${node.id}" data-type="${node.type}"
-        ${open.has(node.id) ? "" : "disabled"} aria-label="${info[1]}：${info[2]}"><b>${info[0]}</b></button>`;
+        ${isOpen ? "" : 'aria-disabled="true" tabindex="-1"'} aria-label="${info[1]}：${info[2]}"><b>${info[0]}</b></button>`
+        + (isOpen || node.type === "boss" ? `<span class="node-name ${isOpen ? "open" : ""} ${node.type}" style="left:${x}%;top:${y}%">${info[1]}</span>` : "");
     }).join("");
+    const [youX, youY] = run.at ? spot(rules.nodeOf(run, run.at)) : START;
+    const you = `<span class="map-you ${run.at ? "" : "start"}" style="left:${youX}%;top:${youY}%">你在這</span>`;
+    const station = run.visited.length;
     return `<div class="run-map-side">
         <small>第 ${run.act} 幕 / ${rules.RUN.ACTS}</small>
         <h2>${ACT_NAMES[run.act - 1]}</h2>
-        <p class="map-tip" id="mapTip">挑一個亮起來的點往上走。走過就不能回頭。</p>
-        <ul class="map-legend">${Object.entries(NODE_INFO).map(([type, info]) => `<li><b class="map-node ${type}">${info[0]}</b><span><strong>${info[1]}</strong>${info[2]}</span></li>`).join("")}</ul>
+        <p class="map-progress">走了 <b>${station}</b> 站，共 ${rows + 1} 站</p>
+        <p class="map-tip" id="mapTip" data-default="${station ? "點發亮的站，繼續往上走。" : "點下面發亮的站，開始第一站。"}">${station ? "點發亮的站，繼續往上走。" : "點下面發亮的站，開始第一站。"}</p>
+        <ul class="map-legend">${Object.entries(NODE_INFO).map(([type, info]) => `<li data-type="${type}"><b class="map-node ${type}">${info[0]}</b><strong>${info[1]}</strong></li>`).join("")}</ul>
       </div>
-      <div class="run-map"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>${nodes}</div>`;
+      <div class="run-map"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>${nodes}${you}</div>`;
   }
 
   function rewardMarkup(run) {

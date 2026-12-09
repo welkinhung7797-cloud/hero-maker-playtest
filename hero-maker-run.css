@@ -251,3 +251,71 @@
 .run-layer[data-view="reward"][data-kind="elite"] .run-view::after { content: "強"; background: var(--ink); color: var(--pow-yellow); border-color: var(--pow-yellow); border-radius: 2cqw; }
 .run-layer[data-view="reward"][data-kind="chest"] .run-view::after { content: "寶"; background: var(--pow-yellow); color: var(--ink); border-radius: 1cqw; }
 .run-layer[data-view="reward"][data-kind="boss"] .run-view::after { content: "王"; color: var(--pow-yellow); }
+
+/* ══ 2026-12-09 簡化：業主回饋「不知道點哪、背景花、不知道自己在哪、牌被畫面切到」 ══ */
+/* 開場說明：三行大字 */
+.intro-card { width: 46cqw; }
+.intro-card ol { font-size: max(17px, 1.75cqw); line-height: 1.5; }
+.intro-card li { margin-bottom: 1.1cqw; }
+
+/* 地圖：底色乾淨；走不到的站只剩淡淡的輪廓，能點的站才有顏色和名字 */
+#runLayer[data-view="map"] { background-image: none !important; }
+/* 整個畫面上那層印刷網點壓淡，字和站才跳得出來 */
+.print-grain { opacity: .045 !important; }
+.run-map line { stroke: rgba(18, 16, 22, .13); stroke-dasharray: none; stroke-width: 2px; }
+.run-map line.walked { stroke: var(--ink); stroke-width: 5px; }
+.run-map line.ahead { stroke: var(--hero-red); stroke-width: 5px; stroke-dasharray: 9 7; animation: map-road 1s linear infinite; }
+@keyframes map-road { to { stroke-dashoffset: -16; } }
+.run-map .map-node[aria-disabled="true"] { cursor: default; }
+.run-map .map-node:not(.open):not(.done):not(.boss) {
+  opacity: 1; scale: .74; background: var(--paper); color: rgba(18, 16, 22, .6); border-color: rgba(18, 16, 22, .45); box-shadow: none;
+}
+.run-map .map-node.elite:not(.open):not(.done) { scale: .62; }
+.run-map .map-node.boss:not(.open) { opacity: 1; scale: .9; }
+.run-map .map-node.done { scale: .74; filter: none; background: var(--ink); color: var(--paper); box-shadow: none; }
+.run-map .map-node.elite.done { scale: .62; }
+.run-map .map-node.here { outline: none; }
+.run-map .map-node.open { scale: 1.12; box-shadow: 0 0 0 .5cqw var(--pow-yellow), .3cqw .5cqw 0 .5cqw var(--ink); animation: map-open .8s ease-in-out infinite alternate; }
+.run-map .map-node.elite.open { scale: .95; }
+@keyframes map-open { from { translate: -50% -50%; } to { translate: -50% -62%; } }
+.run-map .map-node.open:hover, .run-map .map-node.open:focus-visible { animation: none; scale: 1.28; }
+.run-map .map-node.elite.open:hover, .run-map .map-node.elite.open:focus-visible { scale: 1.08; }
+.node-name {
+  position: absolute; z-index: 3; translate: 3.6cqw -50%; padding: .16cqw .6cqw; white-space: nowrap; pointer-events: none;
+  font: 900 max(12px, 1.05cqw) / 1.3 "Hero Gothic", "Microsoft JhengHei", sans-serif; background: var(--ink); color: var(--pow-yellow);
+}
+.node-name.boss:not(.open) { translate: 4.4cqw -50%; background: none; color: var(--ink); font-size: max(13px, 1.3cqw); }
+.node-name.boss.open { translate: 4.8cqw -50%; }
+@media (max-width: 900px) { .node-name { translate: 26px -50%; font-size: 11px; } .map-you { translate: -50% -34px; font-size: 11px; } .run-map-side { flex-basis: 30cqw; } .map-progress { margin-bottom: 4px; font-size: 12px; } }
+.map-you {
+  position: absolute; z-index: 4; translate: -50% -4.4cqw; padding: .2cqw .7cqw; white-space: nowrap; pointer-events: none; rotate: -3deg;
+  font: 900 max(13px, 1.2cqw) / 1.3 "Hero Gothic", "Microsoft JhengHei", sans-serif; background: var(--cobalt); color: #fff; border: .2cqw solid var(--ink); box-shadow: .18cqw .2cqw 0 var(--ink);
+}
+.map-you::after { content: ""; position: absolute; left: 50%; top: 100%; translate: -50% 0; border: .5cqw solid transparent; border-top-color: var(--ink); }
+.map-you.start { translate: -50% -50%; rotate: 0deg; }
+.map-you.start::after { display: none; }
+
+/* 地圖左欄：幕名、走到第幾站、一句話；圖例只剩圖示和名字，滑過或點一下才講細節 */
+.run-map-side { flex-basis: 22cqw; }
+.map-progress { margin: 0 0 1cqw; font: 800 max(13px, 1.2cqw) / 1.3 "Hero Gothic", sans-serif; color: #fff; }
+.map-progress b { font: 400 1.7em / 1 "Hero Bangers", sans-serif; color: var(--pow-yellow); padding: 0 .15em; }
+.run-map-side .map-tip { min-height: 5.6cqw; font-size: max(14px, 1.3cqw); }
+.map-legend { margin-top: auto; grid-template-columns: 1fr 1fr; gap: .55cqw .6cqw; opacity: .92; }
+.map-legend li { gap: .5cqw; cursor: help; }
+.map-legend li strong { color: #fff; font-size: max(12px, .95cqw); }
+.map-legend .map-node, .map-legend .map-node.boss { width: 1.9cqw; height: 1.9cqw; font-size: .95cqw; border-width: .16cqw; box-shadow: none; scale: 1; }
+.map-legend .map-node.elite { scale: .8; }
+
+/* 打機器：牌面只留費用、圖、名字、一行效果；整張牌都在畫面裡 */
+.game-frame .hand .menu-card { justify-content: flex-start; height: 13.4cqw !important; min-height: 0 !important; }
+.game-frame .hand .menu-card .kc-art { height: 52%; }
+.game-frame .hand .menu-card .kc-role { top: 3.1cqw; left: -.45cqw; padding: 0; background: none; transform: none; }
+.game-frame .hand .menu-card .kc-role b { width: 1.9cqw; height: 1.9cqw; border: .16cqw solid var(--ink); border-radius: 50%; }
+.game-frame .hand .menu-card .kc-plan { padding: .35cqw .6cqw .5cqw; text-align: center; }
+.game-frame .hand .menu-card .kc-plan b { font-size: max(16px, 1.55cqw); }
+.game-frame .hand .menu-card .kc-plan span { font-size: max(11px, .9cqw); }
+/* 機器：大數字、名字、課表條；細節滑過才看 */
+.machine #incomingDetail, .machine .machine-fit, .machine .machine-kicker, .machine .machine-note { display: none !important; }
+.machine #machineNext:not(.done) { display: none !important; }
+/* 套餐盤與英雄檢視：只留三格；轉視角的按鈕打機器時收起來 */
+.game-frame .ux-room.v2 .hero-3d-toolbar { display: none !important; }
