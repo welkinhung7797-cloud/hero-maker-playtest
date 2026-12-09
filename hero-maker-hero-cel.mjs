@@ -1,5 +1,3 @@
-// 英雄製造所：賽璐璐英雄（少年漫畫的臉＋美式英雄的身形與戰衣）
-// 架構沿用「分段式部位＋排版函式」：部位全部掛在同一層，縮放不巢狀；手腳用兩節 IK 擺位。
 import * as THREE from "three";
 import { createCartoonFire } from "./hero-maker-cartoon-fire.mjs";
 
@@ -51,7 +49,6 @@ function toon(color, extra = {}) {
   return new THREE.MeshToonMaterial({ color, gradientMap: toonRamp(), ...extra });
 }
 
-// 反殼描邊：在視空間沿法線外推，粗細不受部位縮放影響
 function inkMaterial(thickness) {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide,
@@ -75,13 +72,11 @@ function piece(parent, geometry, material, ink = INK_BODY) {
   return mesh;
 }
 
-// 肌肉段：沿長度給半徑輪廓（0＝靠身體那端、1＝遠端），不是直筒
 function muscleSegment(profile) {
   const points = new THREE.SplineCurve(profile.map(([t, r]) => new THREE.Vector2(r, t - 0.5))).getPoints(20);
   return new THREE.LatheGeometry(points, 18);
 }
 
-// 圓角方塊：拳頭、靴子、護具用。法線取放射方向，描邊殼才不會在稜線裂開
 function roundedBlock(round = 0.42) {
   const geometry = new THREE.BoxGeometry(2, 2, 2, 6, 6, 6);
   const p = geometry.attributes.position, n = geometry.attributes.normal;
@@ -107,7 +102,6 @@ const GEO = {
   ball: new THREE.SphereGeometry(1, 28, 20),
   limb: new THREE.CylinderGeometry(0.86, 1, 1, 16, 1),
   cuff: new THREE.CylinderGeometry(1.18, 0.92, 1, 16, 1),
-  // 髮束：24 邊、帶一點弧度的圓錐（原本 7 邊的稜角太 low poly）
   cone: new THREE.LatheGeometry(Array.from({ length: 13 }, (_, i) => new THREE.Vector2(Math.max(Math.pow(1 - i / 12, 0.8), 0.0005), i / 12)), 24),
   ring: new THREE.TorusGeometry(1, 0.085, 10, 32).rotateX(Math.PI / 2),
   box: new THREE.BoxGeometry(1, 1, 1),
@@ -145,25 +139,20 @@ function canvasTexture(width, height) {
 }
 
 function drawFace(ctx, look, palette, tier) {
-  // 臉型（規則檔的 getFace）：眼距、眼睛大小與斜度、眉毛粗細、臉上的記號；沒有就是原本的臉
   const feature = look.face ?? {};
   const cx = 512, eyeY = 272, ex = 82 * (feature.gap ?? 1);
   const villain = palette.face === "villain";
-  // 兩種臉：日式＝大眼雙高光、臉頰紅暈；美式（look.style === "comic"）＝窄眼、壓低的黑粗眉、顴骨與下巴的黑塊陰影
   const comic = look.style === "comic";
   ctx.lineJoin = ctx.lineCap = "round";
   ctx.fillStyle = palette.skin;
   ctx.fillRect(0, 0, 1024, 512);
-  // 下巴與頸側的硬邊陰影（賽璐璐第二階）
   ctx.fillStyle = palette.skinShade;
   ctx.beginPath();
   ctx.moveTo(cx - 210, 512); ctx.quadraticCurveTo(cx, 420, cx + 210, 512); ctx.fill();
   ctx.fillRect(0, 0, cx - 250, 512); ctx.fillRect(cx + 250, 0, 1024, 512);
 
-  // 面罩款式（個人戰衣決定）：domino 眼罩、cowl 頭罩、visor 護目鏡罩、goggles 風鏡、bandana 蒙面巾、none 露臉
   const maskStyle = villain ? "domino" : tier >= 1 ? palette.maskStyle ?? "domino" : "none";
   if (maskStyle === "cowl") {
-    // 頭罩：眉線以上整片罩住，臉側往下包到顴骨，眼睛之後畫在上面（白色眼洞）
     ctx.fillStyle = palette.mask; ctx.strokeStyle = INK; ctx.lineWidth = 8;
     ctx.beginPath();
     ctx.moveTo(0, 0); ctx.lineTo(1024, 0); ctx.lineTo(1024, 512); ctx.lineTo(cx + 250, 512);
@@ -197,7 +186,6 @@ function drawFace(ctx, look, palette, tier) {
     ctx.save();
     ctx.translate(x, eyeY);
     ctx.rotate(side * (feature.tilt ?? 0));
-    // 眼白：上緣被眉壓成斜線（少年漫畫的銳利眼）
     ctx.beginPath();
     ctx.ellipse(0, 0, rx, Math.max(ry, 3), 0, 0, Math.PI * 2);
     ctx.save();
@@ -222,14 +210,12 @@ function drawFace(ctx, look, palette, tier) {
         ctx.beginPath(); ctx.arc(ix + 10, iy + 18, 4.5, 0, Math.PI * 2); ctx.fill();
       }
       if (comic) { ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(ix - 5, -3, 3, 0, Math.PI * 2); ctx.fill(); }
-      // 上眼瞼的影子
       ctx.fillStyle = "rgba(27,20,32,.22)";
       ctx.fillRect(-60, -70, 120, 70 - ry + 12);
     }
     ctx.restore();
     ctx.strokeStyle = INK; ctx.lineWidth = 5;
     ctx.stroke();
-    // 粗上睫毛＋外眼角上挑
     ctx.lineWidth = 13;
     ctx.beginPath();
     ctx.ellipse(0, 0, rx, Math.max(ry, 3), 0, Math.PI * 1.04, Math.PI * 1.96);
@@ -239,14 +225,12 @@ function drawFace(ctx, look, palette, tier) {
       ctx.beginPath();
       ctx.moveTo(side * (rx - 4), -ry * 0.25); ctx.lineTo(side * (rx + 14), -ry * 0.25 - 16); ctx.stroke();
     }
-    // 女性：外眼角多兩根上翹的睫毛；無性別不畫任何睫毛特徵
     if (look.body === "female") {
       ctx.lineWidth = 6;
       for (const [reach, lift] of [[20, 4], [24, -12]]) {
         ctx.beginPath(); ctx.moveTo(side * (rx - 6), -ry * 0.1 + lift * 0.2); ctx.lineTo(side * (rx + reach), -ry * 0.1 + lift - 8); ctx.stroke();
       }
     }
-    // 眉：粗、帶角度。美式的眉是黑的、壓得很低，幾乎貼著眼睛
     const tilt = look.brow * 22 + (comic ? 8 : 0);
     if (comic) ctx.translate(0, 16);
     ctx.fillStyle = villain || comic ? INK : palette.hair;
@@ -261,7 +245,6 @@ function drawFace(ctx, look, palette, tier) {
     ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.restore();
     if (comic) {
-      // 美式：顴骨下一塊黑影、下顎線一刀，不畫紅暈
       ctx.fillStyle = "rgba(27,20,32,.78)";
       ctx.beginPath();
       ctx.moveTo(cx + side * 150, eyeY + 40); ctx.lineTo(cx + side * 196, eyeY + 30); ctx.lineTo(cx + side * 176, eyeY + 96);
@@ -269,7 +252,6 @@ function drawFace(ctx, look, palette, tier) {
       ctx.strokeStyle = INK; ctx.lineWidth = 6;
       ctx.beginPath(); ctx.moveTo(cx + side * 128, eyeY + 136); ctx.lineTo(cx + side * 54, eyeY + 176); ctx.stroke();
     } else {
-      // 臉頰斜線（漫畫紅暈）
       ctx.strokeStyle = "#e0705e"; ctx.lineWidth = 5;
       for (let i = 0; i < 3; i++) {
         ctx.beginPath();
@@ -277,7 +259,6 @@ function drawFace(ctx, look, palette, tier) {
       }
     }
   }
-  // 獸人：口鼻是一塊比毛色淺的區域，鼻頭是黑色倒三角；貓有鬍鬚
   const beast = look.species && look.species !== "human";
   if (beast) {
     ctx.fillStyle = "#fff6e6";
@@ -293,7 +274,6 @@ function drawFace(ctx, look, palette, tier) {
       }
     }
   }
-  // 臉上的記號：雀斑、眼下痣、鼻樑貼布（都是常見的漫畫記號，不對應任何一位既有角色；不做疤痕，疤的位置太容易撞角色）
   if (feature.mark === "freckles") {
     ctx.fillStyle = "#b5653f";
     for (const side of [-1, 1]) for (const [dx, dy] of [[112, 62], [134, 74], [156, 60], [124, 90], [148, 88]]) { ctx.beginPath(); ctx.arc(cx + side * dx, eyeY + dy, 5, 0, Math.PI * 2); ctx.fill(); }
@@ -304,12 +284,9 @@ function drawFace(ctx, look, palette, tier) {
     ctx.save(); ctx.translate(cx, eyeY + (beast ? 18 : 34)); ctx.rotate(-0.12); ctx.beginPath(); ctx.rect(-46, -12, 92, 24); ctx.fill(); ctx.stroke();
     ctx.lineWidth = 3; for (const dx of [-28, 28]) { ctx.beginPath(); ctx.moveTo(dx, -7); ctx.lineTo(dx, 7); ctx.stroke(); } ctx.restore();
   }
-  // 鼻
   ctx.strokeStyle = INK; ctx.lineWidth = comic ? 7 : 5;
   if (beast) {
-    // 鼻子已經畫成鼻頭了
   } else if (comic) {
-    // 美式：鼻樑一筆到鼻翼，下面一小塊黑影；下巴正中一道凹線
     ctx.beginPath(); ctx.moveTo(cx - 6, eyeY + 6); ctx.lineTo(cx + 12, eyeY + 56); ctx.lineTo(cx - 10, eyeY + 62); ctx.stroke();
     ctx.fillStyle = "rgba(27,20,32,.78)";
     ctx.beginPath(); ctx.moveTo(cx - 12, eyeY + 64); ctx.lineTo(cx + 14, eyeY + 60); ctx.lineTo(cx + 4, eyeY + 74); ctx.closePath(); ctx.fill();
@@ -317,7 +294,6 @@ function drawFace(ctx, look, palette, tier) {
   } else {
     ctx.beginPath(); ctx.moveTo(cx + 2, eyeY + 44); ctx.lineTo(cx + 10, eyeY + 58); ctx.lineTo(cx, eyeY + 60); ctx.stroke();
   }
-  // 嘴
   const my = eyeY + 104;
   ctx.lineWidth = 7; ctx.strokeStyle = INK;
   if (look.mouth === "grin") {
@@ -356,7 +332,6 @@ function drawFace(ctx, look, palette, tier) {
     ctx.beginPath(); ctx.moveTo(cx - 44, my + 2); ctx.quadraticCurveTo(cx + 6, my + 22, cx + 54, my - 14); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(cx + 48, my - 24); ctx.lineTo(cx + 62, my - 8); ctx.stroke();
   }
-  // 狼有一對外露的尖牙，兔有兩顆門牙
   if (look.species === "wolf" || look.species === "rabbit") {
     ctx.fillStyle = "#ffffff"; ctx.strokeStyle = INK; ctx.lineWidth = 4;
     if (look.species === "wolf") {
@@ -369,7 +344,6 @@ function drawFace(ctx, look, palette, tier) {
     }
   }
   if (maskStyle === "visor") {
-    // 護目鏡罩：一整條橫帶，鏡片半透明看得到眼睛，上緣一道反光
     ctx.strokeStyle = INK; ctx.lineWidth = 8;
     ctx.fillStyle = palette.mask;
     ctx.fillRect(0, eyeY - 62, cx - 236, 112); ctx.fillRect(cx + 236, eyeY - 62, 1024 - cx - 236, 112);
@@ -378,7 +352,6 @@ function drawFace(ctx, look, palette, tier) {
     ctx.fillStyle = "rgba(255,255,255,.75)";
     ctx.beginPath(); ctx.moveTo(cx - 200, eyeY - 50); ctx.lineTo(cx + 40, eyeY - 50); ctx.lineTo(cx + 10, eyeY - 34); ctx.lineTo(cx - 210, eyeY - 34); ctx.closePath(); ctx.fill();
   } else if (maskStyle === "goggles") {
-    // 風鏡：兩圈粗框＋綁帶繞到後腦
     ctx.fillStyle = palette.mask; ctx.strokeStyle = INK; ctx.lineWidth = 7;
     ctx.fillRect(0, eyeY - 26, 1024, 40); ctx.strokeRect(-10, eyeY - 26, 1044, 40);
     for (const side of [-1, 1]) {
@@ -389,7 +362,6 @@ function drawFace(ctx, look, palette, tier) {
       ctx.fillStyle = palette.mask;
     }
   } else if (maskStyle === "bandana") {
-    // 蒙面巾：鼻樑以下整片布，下緣在下巴打個尖角；表情只剩眼睛和眉
     ctx.fillStyle = palette.mask; ctx.strokeStyle = INK; ctx.lineWidth = 8;
     ctx.beginPath();
     ctx.moveTo(0, eyeY + 50); ctx.lineTo(cx - 236, eyeY + 50); ctx.quadraticCurveTo(cx, eyeY + 22, cx + 236, eyeY + 50);
@@ -398,7 +370,6 @@ function drawFace(ctx, look, palette, tier) {
     ctx.lineWidth = 5;
     ctx.beginPath(); ctx.moveTo(cx - 60, eyeY + 120); ctx.quadraticCurveTo(cx, eyeY + 140, cx + 70, eyeY + 112); ctx.stroke();
   }
-  // 鐵面君王的鐵面具：整張臉一片鐵板，只留兩道眼縫（眼睛從縫裡看得到）、嘴部一排通氣縫、兩側鉚釘
   if (palette.maskStyle === "ironmask") {
     ctx.save();
     ctx.beginPath();
@@ -409,7 +380,6 @@ function drawFace(ctx, look, palette, tier) {
     }
     ctx.fillStyle = "#9aa3b0"; ctx.fill("evenodd");
     ctx.strokeStyle = INK; ctx.lineWidth = 8; ctx.stroke();
-    // 鼻樑一道稜線與下巴的陰影塊（賽璐璐硬邊）
     ctx.fillStyle = "#6f7886";
     ctx.beginPath(); ctx.moveTo(cx, eyeY + 20); ctx.lineTo(cx + 26, eyeY + 120); ctx.lineTo(cx, eyeY + 132); ctx.closePath(); ctx.fill();
     ctx.fillRect(cx + 120, eyeY - 150, 130, 512);
@@ -419,7 +389,6 @@ function drawFace(ctx, look, palette, tier) {
     for (const side of [-1, 1]) for (const dy of [-110, 60, 170]) { ctx.beginPath(); ctx.arc(cx + side * 214, eyeY + dy, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
     ctx.restore();
   }
-  // 眼睛射線：雙眼整顆發光（光束本身是 3D，出招時才射）
   if (palette.eyeGlow) {
     for (const side of [-1, 1]) {
       ctx.fillStyle = palette.eyeGlow; ctx.strokeStyle = "#ff7a1a"; ctx.lineWidth = 8;
@@ -428,7 +397,6 @@ function drawFace(ctx, look, palette, tier) {
       ctx.beginPath(); ctx.ellipse(cx + side * ex, eyeY, 22, 10, 0, 0, Math.PI * 2); ctx.fill();
     }
   }
-  // 蜘蛛感應：太陽穴兩側各三道抖動的波紋（漫畫的危險感應符號）
   if (palette.senseLines) {
     ctx.strokeStyle = INK; ctx.lineWidth = 11;
     for (const side of [-1, 1]) for (let k = 0; k < 3; k++) {
@@ -455,7 +423,6 @@ function drawSuit(ctx, shape, palette, suitColor) {
   ctx.fillStyle = tier >= 1 ? suitColor : palette.trainee;
   ctx.fillRect(0, 0, W, H);
   if (tier === 0) {
-    // 見習生運動服：肩到腰的雙白線＋胸前號碼布
     ctx.strokeStyle = palette.suitTrim; ctx.lineWidth = 12;
     for (const side of [-1, 1]) {
       ctx.beginPath(); ctx.moveTo(cx + side * 34, y(1)); ctx.lineTo(cx + side * 92, y(0.62)); ctx.lineTo(cx + side * 92, y(0)); ctx.stroke();
@@ -465,7 +432,6 @@ function drawSuit(ctx, shape, palette, suitColor) {
     ctx.fillStyle = INK; ctx.font = "900 44px 'Arial Black', Arial, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText("01", cx, y(0.72) + 33);
   } else if (academy) {
-    // 學院機動戰衣：深色緊身衣、肩到胸的強調色 V 形護胸、側腹分割線、左胸小徽
     ctx.fillStyle = palette.trunks; ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = suitColor; ctx.strokeStyle = INK; ctx.lineWidth = 6;
     ctx.beginPath();
@@ -487,14 +453,12 @@ function drawSuit(ctx, shape, palette, suitColor) {
       ctx.beginPath(); ctx.moveTo(cx - 120, y(0.7)); ctx.lineTo(cx - 30, y(0.5)); ctx.lineTo(cx, y(0.56)); ctx.lineTo(cx + 30, y(0.5)); ctx.lineTo(cx + 120, y(0.7)); ctx.stroke();
     }
   } else {
-    // 美漫重裝戰衣：側身深色飾板＋胸口大圓徽
     ctx.fillStyle = "rgba(10,14,40,.34)";
     for (const side of [-1, 1]) {
       ctx.beginPath(); ctx.moveTo(cx + side * 128, y(1)); ctx.lineTo(cx + side * 86, y(0.42)); ctx.lineTo(cx + side * 110, y(0)); ctx.lineTo(cx + side * 256, y(0)); ctx.lineTo(cx + side * 256, y(1)); ctx.fill();
     }
     const ey = y(0.66), s = tier >= 2 ? 1.18 : 0.92;
     ctx.fillStyle = palette.emblem; ctx.strokeStyle = INK; ctx.lineWidth = 7;
-    // 胸徽：圓章裡一支斜放的啞鈴（這位英雄是練出來的），原創記號
     ctx.beginPath(); ctx.ellipse(cx, ey, 56 * s, 58 * s, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.save();
     ctx.translate(cx, ey); ctx.rotate(-0.42);
@@ -508,7 +472,6 @@ function drawSuit(ctx, shape, palette, suitColor) {
       for (const side of [-1, 1]) { ctx.beginPath(); ctx.moveTo(cx + side * 40, y(1)); ctx.lineTo(cx + side * 104, y(0.80)); ctx.lineTo(cx + side * 128, y(0.5)); ctx.stroke(); }
     }
   }
-  // 肌肉墨線：練出來才畫
   if (muscle > 0.18) {
     const a = smooth(muscle, 0.18, 0.6);
     ctx.strokeStyle = `rgba(27,20,32,${0.85 * a})`; ctx.lineWidth = 4 + 3 * a;
@@ -516,7 +479,6 @@ function drawSuit(ctx, shape, palette, suitColor) {
       ctx.beginPath(); ctx.moveTo(cx + side * 6, y(0.56)); ctx.quadraticCurveTo(cx + side * 56, y(0.50), cx + side * 104, y(0.60)); ctx.stroke();
     }
     ctx.beginPath(); ctx.moveTo(cx, y(0.80)); ctx.lineTo(cx, y(0.57)); ctx.stroke();
-    // 美式漫畫的黑塊陰影：胸肌下緣的月牙、肋側的斜排線
     ctx.fillStyle = `rgba(27,20,32,${0.5 * a})`;
     for (const side of [-1, 1]) {
       ctx.beginPath(); ctx.moveTo(cx + side * 6, y(0.56)); ctx.quadraticCurveTo(cx + side * 56, y(0.50), cx + side * 104, y(0.60));
@@ -533,7 +495,6 @@ function drawSuit(ctx, shape, palette, suitColor) {
       }
     }
   }
-  // 吃太撐：衣服包不住，露出一圈肚皮
   if (belly > 0.38) {
     const a = smooth(belly, 0.38, 0.8);
     const top = y(0.10 + 0.20 * a);
@@ -576,7 +537,6 @@ function layout(parts) {
   const physique = parts.physique ?? {};
   const muscle = clamp(physique.muscle ?? physique.powerFrame ?? 0, 0, 1);
   const tier = clamp(Math.round(physique.tier ?? 0), 0, 3);
-  // 路線到第二階戰衣才定型：academy＝學院機動（修長、護具），comic＝美漫重裝（寬肩、披風）
   const academy = tier >= 2 && physique.route === "academy" ? 1 : 0;
   const comic = tier >= 2 && physique.route !== "academy" ? 1 : 0;
   return {
@@ -624,7 +584,6 @@ function shapeTorso(geometry, s) {
   }
   p.needsUpdate = true;
   geometry.computeVertexNormals();
-  // 接縫兩側法線對齊，避免背後出現裂線
   const n = geometry.attributes.normal;
   for (let row = 0; row <= TORSO_V; row++) {
     const a = row * (TORSO_U + 1), b = a + TORSO_U;
@@ -665,8 +624,6 @@ const SPIKES = [
   [0.06, 0.74, 0.68, 0.22, -0.34, 0.9, 0.36, 0.17, 1], [0.4, 0.68, 0.6, 0.42, -0.5, 0.74, 0.30, 0.15, 0], [-0.36, 0.7, 0.62, -0.3, -0.46, 0.8, 0.28, 0.15, 0],
 ];
 
-// 髮型表：每種髮型一列。pieces＝一般頭髮的零件（cone 尖束：位置方向／指向／長／粗；ball 髮團：位置／高／寬），
-// tufts＝頭髮變成屬性時，屬性形態照這個髮型輪廓長的位置（x, y, z, 大小, 前後傾, 左右傾）
 const cone = (...values) => ["cone", ...values];
 const ball = (x, y, z, height, width, light = 0) => ["ball", x, y, z, 0, 0, 0, height, width, light];
 export const HAIR_STYLES = [
@@ -715,7 +672,6 @@ function makeHead(root, palette) {
     cap.rotation.x = -0.46;
     cap.position.y = 0.012;
     hairMeshes.push(cap);
-    // 每種髮型一個群組，全部先建好，之後照外觀資料切換顯示（同一位英雄換髮型不用重建）
     HAIR_STYLES.forEach((style, index) => {
       const group = new THREE.Group();
       group.name = `hair-${style.id}`;
@@ -846,7 +802,6 @@ export function createCelHero(options = {}) {
     lastSuit = key;
     drawSuit(suit.ctx, shape, palette, `#${tint.getHexString()}`);
     suit.texture.needsUpdate = true;
-    // 學院機動：深色緊身衣＋強調色護具；美漫重裝：整身戰衣色＋外褲
     m.suitLimb.color.set(shape.tier < 1 ? palette.trainee : shape.academy ? palette.trunks : `#${tint.getHexString()}`);
     m.accent.color.set(`#${tint.getHexString()}`);
     pelvis.material = shape.academy ? m.suitLimb : m.trunks;
@@ -946,7 +901,6 @@ export function createCelHero(options = {}) {
       : { mouth: s.muscle > 0.45 || reaction > 0.3 ? "grin" : "smirk", brow: 0.35 + 0.5 * s.muscle, open: 1 - 0.14 * s.muscle, sweat: false };
     repaintFace({ ...look, blink });
 
-    // 披風：十列頂點自己飄
     const hasCape = s.tier >= 2 && !s.academy;
     cape.visible = capeInk.visible = collar.visible = hasCape;
     if (hasCape) {
@@ -978,7 +932,6 @@ export function createCelHero(options = {}) {
       collar.scale.set(collarLine.width + 0.03, 1.5, collarLine.depth + 0.03);
     }
 
-    // 手臂：姿勢只給拳頭目標，手肘位置由 IK 解
     const upperLength = 0.3 * s.arm, lowerLength = 0.3 * s.arm, reach = upperLength + lowerLength;
     const fistRadius = 0.165 * s.fist;
     for (const arm of arms) {
@@ -998,7 +951,6 @@ export function createCelHero(options = {}) {
         pole.set(side, -0.8, 0.2);
       } else if (pose === "eat") { goal.copy(onTorso(side * 0.06, 0.3, torsoProfile(0.3, s).depth + s.belly * 0.3 + fistRadius * 0.7)); pole.set(side, -0.4, 0); }
       else {
-        // 美式英雄站姿：拳頭插腰
         goal.set(side * (Math.max(waist.width, hipWidth) + fistRadius * 1.02 + s.belly * 0.2), hipY + 0.1 - 0.05 * (s.fist - 1), 0.05);
         pole.set(side * 1, 0.1, -0.9);
       }
@@ -1008,7 +960,6 @@ export function createCelHero(options = {}) {
       const bulk = 1 + 0.75 * s.muscle;
       const armPower = 1 + 0.07 * clamp(parts.arms?.size ?? 0, 0, 5);
       arm.shoulder.position.copy(arm.root);
-      // 最高階戰衣：金色肩甲
       arm.shoulder.scale.setScalar(0.125 * bulk * (1 + 0.25 * s.muscle) * (s.tier >= 3 ? 1.35 : 1));
       arm.shoulder.material = s.tier >= 3 ? m.gold : m.suitLimb;
       span(arm.upper, arm.root, arm.joint, 0.092 * bulk * armPower, 0.104 * bulk * armPower * (1 + 0.12 * s.muscle));
@@ -1018,7 +969,6 @@ export function createCelHero(options = {}) {
       span(arm.fore, arm.joint, wrist, 0.082 * bulk * armPower);
       arm.upper.material = s.tier >= 1 ? m.suitLimb : m.skin;
       arm.elbow.material = s.tier >= 1 ? m.suitLimb : m.skin;
-      // 學院機動：前臂是護臂（強調色）；美漫重裝：整條手臂同戰衣色
       arm.fore.material = s.tier < 1 ? m.skin : s.academy ? m.accent : m.suitLimb;
       span(arm.cuff, wrist, arm.hand, 0.1 * bulk * (0.8 + 0.2 * s.fist) * (1 + 0.25 * s.comic));
       arm.fist.position.copy(arm.hand).addScaledVector(arm.hand.clone().sub(arm.joint).normalize(), fistRadius * 0.55);
@@ -1036,7 +986,6 @@ export function createCelHero(options = {}) {
       arm.elbowPad.position.copy(arm.joint).addScaledVector(pole.clone().normalize(), 0.05 * bulk);
       arm.elbowPad.quaternion.copy(arm.fore.quaternion);
       arm.elbowPad.scale.set(0.085 * bulk, 0.1 * bulk, 0.085 * bulk);
-      // 單邊大肩甲：學院機動的招牌不對稱
       arm.guard.visible = Boolean(s.academy) && side === -1;
       arm.guard.position.copy(arm.root).add(new THREE.Vector3(side * 0.06, 0.07, 0));
       arm.guard.rotation.set(0, 0, side * -0.5);
@@ -1050,7 +999,6 @@ export function createCelHero(options = {}) {
       food.rotation.set(0.3, time * 2, 0.2);
     }
 
-    // 腿
     const half = s.leg * 0.52;
     for (const leg of legs) {
       const { side } = leg;
@@ -1095,7 +1043,6 @@ export function createCelHero(options = {}) {
       leg.pouch.scale.set(0.07, 0.1, 0.1);
     }
 
-    // 屬性：火沿用卡通火，其他屬性用同一套硬邊小道具繞著部位
     mounts.head = [head.position.x, head.position.y + headRadius * s.headLength * 0.9, head.position.z - 0.05, s.head * 0.6];
     mounts.arms = [arms[1].fist.position.x, arms[1].fist.position.y, arms[1].fist.position.z, s.fist * 0.46];
     mounts.core = [0, hipY + torsoHeight * 0.62, chest.depth + 0.08, s.core * 0.42];

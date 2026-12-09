@@ -555,7 +555,6 @@
     }
   ];
 
-  // 2026-12-01 補的十二張牌：六張餐點、六張訓練。unlock＝事務所等級到幾級才會進牌組（0＝一開始就有）
   const strained = limit => part => part.strain <= limit;
   CARDS.push(
     { id: "bento_tower", group: "餐點", name: "巨無霸便當塔", cost: 2, targets: ["core"], conditionText: "只能給身體", unlock: 0,
@@ -608,7 +607,6 @@
       prompt: "單膝落地真的對膝蓋很不好，你知道嗎？", reaction: "第一千次！地板凹下去了，我沒有。", accent: "#2b78bd" }
   );
 
-  // 2026-12-01 第二批二十四張，補到六十張。四種牌各六張，屬性與部位刻意分散，讓每種髮型、超能、路線都有牌可以推。
   const quick = (id, group, name, cost, targets, conditionText, unlock, effect, tags, prompt, reaction, accent, condition) =>
     ({ id, group, name, cost, targets, conditionText, unlock, effect, tags, prompt, reaction, accent, ...(condition ? { condition } : {}) });
   const good = text => ({ text }), bad = text => ({ text, kind: "bad" }), elem = text => ({ text, kind: "element" });
@@ -663,7 +661,6 @@
       [elem("火 + 水"), good("負荷 -2"), good("力量 +2"), good("防禦 +2")], "隔壁那位大叔已經坐了兩小時。", "我贏了大叔。雖然是被抬出來的。", "#ef4a38", part => part.strain >= 1)
   );
 
-  // 2026-12-06 研究牌（業主「天才路線要跟智商有關」）：都只長頭腦，身體幾乎不長，要刻意放棄練身體才走得到天才那條路
   CARDS.push(
     quick("all_night_thesis", "訓練", "通宵寫論文", 1, ["head"], "只能給頭部", 0, { brain: 3, speed: -1, strain: 1 },
       [good("頭腦 +3"), bad("速度 -1"), bad("負荷 +1")], "論文明天早上要交，現在才寫摘要。", "天亮了。寫完了。我看得懂宇宙了。", "#7d8cc4"),
@@ -781,11 +778,9 @@
   });
 
   const CARD_BY_ID = Object.fromEntries(CARDS.map(card => [card.id, card]));
-  // 升級版（休息站特訓）：同一張牌，課表進度 ×1.35，裝備／休息牌撐住再 +3。只放在查表裡，CARDS 還是原本那六十四張。
   for (const card of CARDS) {
     CARD_BY_ID[`${card.id}_up`] = { ...card, id: `${card.id}_up`, base: card.id, plus: true, name: `${card.name}＋`, training: Math.round((card.training || 0) * 1.35) };
   }
-  // 痠痛：強敵和魔王塞給你的廢牌。打不出去，佔一張手牌，這場打完就消失。
   CARD_BY_ID.sore = { id: "sore", group: "狀態", name: "痠痛", cost: 0, targets: [], status: true, recipeRole: "", training: 0, conditionText: "打不出去",
     effect: {}, tags: [{ text: "佔一張手牌", kind: "bad" }], prompt: "好痠……這張先放著。", reaction: "", accent: "#6f7480" };
   const MAX_SPIRIT = 30;
@@ -808,14 +803,12 @@
         tone: 0,
         reps: 0,
         gear: 0,
-        // 頭腦（2026-12-06 業主「天才路線」）：研究牌、閉關事件才長；變異只記在身體（core）上
         brain: 0,
         mutation: null
       }
     ]));
   }
 
-  // 吃（餐點）長肚子、練（訓練）長肌肉並消掉一點肚子；每出一張牌都算一次資歷，資歷決定戰衣階段
   function trackDiet(part, card) {
     part.reps = clamp((part.reps || 0) + 1, 0, 200);
     if (card.group === "裝置") part.gear = clamp((part.gear || 0) + 1, 0, 40);
@@ -831,11 +824,6 @@
     return { fat: sum("fat"), tone: sum("tone"), reps: sum("reps"), power: sum("power") };
   }
 
-  // 髮型不是選的，是養出來的（業主 2026-12-01）：吃什麼、練什麼、中途出什麼事，頭髮就長成什麼樣。
-  // 每種髮型一個分數，1 分以上才算成立，取最高的；都不成立就是起始的側分瀏海。
-  // 頭部負荷衝到上限 6（訓練事故、怪人干擾）會掉成光頭；負荷每天恢復 1，頭髮會長回來。
-  // 門檻不是憑感覺訂的：用 python tools/sim.py 模擬 600 位英雄，除數取各數值結束時約第 75 百分位，
-  // 所以「明顯偏向某種養法」才會長出那種髮型，而且每一種都養得出來。
   const HAIR_RULES = [
     { id: "afro", name: "爆炸頭", reason: "吃太多，頭髮都蓬起來了", score: (p, t) => t.fat / 16 },
     { id: "buns", name: "雙丸子", reason: "食物都餵到頭上", score: p => (p.head.fat || 0) / 3.5 },
@@ -847,9 +835,6 @@
   ];
   function getHairStyle(parts) {
     const sum = key => ALL_PARTS.reduce((total, id) => total + (parts[id][key] || 0), 0);
-    // 光頭：全身負荷到頂，而且沒有任何一種髮型養得夠明顯（最高分不到 1.25）才會掉光。
-    // 只靠負荷判斷行不通：實際遊戲每天都練到負荷 100，後半段五個部位常常全滿，
-    // 門檻從「頭滿」一路收到「全身合計 30」，2026-12-01 實跑三輪仍有兩輪畢業是光頭。
     const totals = { fat: sum("fat"), speed: sum("speed"), guard: sum("guard"), length: sum("length"), elasticity: sum("elasticity") };
     let best = null, bestScore = 1;
     for (const rule of HAIR_RULES) {
@@ -860,14 +845,6 @@
     return best ? { id: best.id, name: best.name, reason: best.reason } : { id: "sidepart", name: "側分瀏海", reason: "還沒被養成改變" };
   }
 
-  // 超能原型：取美式英雄與日式英雄作品裡常見的「能力類型」當原型（爆破、引擎、硬化、絲線、裝甲、雷鎚、狂暴、利爪、圓盾、浮空），
-  // 造型、名字、徽記都是原創，不對應任何一位既有角色。（上限與混搭規則見下方「能力零件」）
-  // 門檻用 python tools/sim.py 量過（起始牌池與六十張全解鎖的牌池各模擬 600 位，取兩邊都養得出來的折衷值）。
-  // ── 能力零件（2026-12-06 業主「逆向思考，先列出最知名的 100 個角色，包含橡膠人都能做出來，各種 MIX 都能；訓練有盡頭，要設一個閥值」）──
-  // 做法：不是一個角色做一個原型，而是把角色拆成「能力零件」。每個零件佔一個身體位置（slot），
-  // 同一個位置只留分數最高的一個；不同位置的零件自由混搭。一位英雄最多同時有 POWER_CAP 個（特殊原型也算一個）。
-  // 角色對照表與每個配方養不養得出來的實測：規劃/致敬角色對照表_100.md（python tools/recipes.py 產生）。
-  // need＝門檻，用 tools/recipes.py 的「只對準這一個零件出牌」分佈校準；只取能力類型與輪廓，不用任何角色的名字、標誌、原版配色。
   const POWER_CAP = 3;
   const fireOn = part => part.elements.fire || 0;
   const root2 = (a, b) => Math.sqrt(Math.max(0, a) * Math.max(0, b));
@@ -882,10 +859,8 @@
     { id: "claws", slot: "hands", name: "利爪", note: "手不大但力量極高，指節長出爪", need: 17.5, raw: p => p.arms.size < 2.9 ? p.arms.power : 0 },
     { id: "shield", slot: "offhand", name: "圓盾", note: "身體防禦到頂", need: 19.2, raw: p => p.core.guard },
     { id: "hover", slot: "lift", name: "浮空", note: "全身都是風，腳離地了", need: 10.5, raw: (p, t) => t.air },
-    // 眼睛射線（2026-12-06）：頭部的火或電練到滿出來，又練過頭的速度，眼睛會射出光束
     { id: "eyebeam", slot: "eyes", name: "眼睛射線", note: "頭部的火與電滿出來，從眼睛射出去", need: 3.6,
       raw: p => ((p.head.elements.fire || 0) + (p.head.elements.electric || 0)) * Math.min(1, 0.45 + p.head.speed / 9) },
-    // 以下十三個是照 100 個角色拆出來、原本缺的零件
     { id: "stretch", slot: "skin", name: "橡膠伸縮", note: "手腳的彈性與長度練到整個人像橡膠", need: 7.5, raw: p => p.arms.elasticity + p.legs.elasticity + 0.5 * (p.arms.length + p.legs.length) },
     { id: "blade", slot: "hands", name: "雙刀", note: "雙手又快又有力，握得住刀", need: 17, raw: p => root2(p.arms.power, p.arms.speed) },
     { id: "bow", slot: "hands", name: "長弓", note: "眼睛快、手穩，百步穿楊", need: 10, raw: p => root2(p.head.speed, p.arms.guard) },
@@ -900,15 +875,11 @@
     { id: "shrink", slot: "scale", name: "縮小化", note: "身體、屁股、頭的彈性把自己壓縮成一丁點", need: 5.8, raw: p => p.core.elasticity + p.butt.elasticity + 0.5 * p.head.elasticity },
     { id: "spirit", slot: "back", name: "守護靈", note: "頭腦與力量都夠，背後站出一個替你出拳的分身", need: 50, raw: (p, t) => root2(t.brain, t.power) },
     { id: "backarms", slot: "back", name: "機械背臂", note: "身體與屁股裝滿裝置，背後伸出四條機械臂", need: 14, raw: p => p.core.gear + p.butt.gear },
-    // 元素之軀：五個部位裡有四個是同一種屬性（各自至少 2），整個身體變成那種屬性（冰之軀、水人、雷人、岩漿人…十六種）
-    // 隱形與分身（2026-12-06 補）：對照表裡原本沒有零件可以對的兩種能力
     { id: "stealth", slot: "skin", name: "匿蹤", note: "水與風加上夠長的身體，整個人化成一道影子", need: 24, raw: (p, t) => root2(t.elements.water + t.elements.air, 4 * t.length) },
     { id: "clones", slot: "side", name: "分身", note: "吃得多又跑得快，快到身邊多出兩個自己", need: 38, raw: (p, t) => root2(t.speed, t.fat) },
     { id: "elembody", slot: "skin", name: "元素之軀", note: "四個以上的部位都是同一種屬性，整個身體變成那種屬性", need: 4,
       raw: p => bodyElementOf(p).count },
   ];
-  // 一個部位算哪種屬性：融合後的屬性（冰、岩漿、沙暴…）算一票，最多的那個基本屬性（火、水、風、地、電）也算一票，
-  // 所以「四個部位都以火為主」就是火之軀，不必每個部位都只有純火
   function bodyTallyOf(parts) {
     const tally = {};
     for (const id of ALL_PARTS) {
@@ -921,7 +892,6 @@
     return tally;
   }
   function bodyElementOf(parts) {
-    // 同票數時融合屬性優先（比較特別）
     const [element, count] = Object.entries(bodyTallyOf(parts)).sort((a, b) => b[1] - a[1] || (BASE_ELEMENTS[a[0]] ? 1 : 0) - (BASE_ELEMENTS[b[0]] ? 1 : 0))[0] || [null, 0];
     return { element, count };
   }
@@ -933,33 +903,28 @@
       air: ALL_PARTS.reduce((total, id) => total + (parts[id].elements.air || 0), 0) };
   }
   POWER_RULES.forEach(rule => { rule.score = (parts, totals) => rule.raw(parts, totals) / rule.need; });
-  // 「快要變什麼」：還沒成立、但分數最接近 1 的髮型與超能，給畫面提示用（玩家才知道再養什麼會長出什麼）
   function getGrowthHints(parts) {
     const sum = key => ALL_PARTS.reduce((total, id) => total + (parts[id][key] || 0), 0);
     const hairTotals = { fat: sum("fat"), speed: sum("speed"), guard: sum("guard"), length: sum("length"), elasticity: sum("elasticity") };
     const powerTotals = powerTotalsOf(parts);
     const nearest = (rules, totals) => rules.map(rule => ({ name: rule.name, how: rule.reason || rule.note, score: rule.score(parts, totals) }))
       .filter(item => item.score > 0.25 && item.score < 1).sort((a, b) => b.score - a.score)[0] || null;
-    // 天才路線：頭腦開始長才提示，讓玩家知道再研究下去會變成什麼
     const brain = brainOf(parts);
     const genius = !getArchetype(parts) && brain >= 4 && brain < BRAIN_GATE
       ? { name: "天才路線", how: `頭腦 ${Math.round(brain)} / ${BRAIN_GATE}（研究牌、閉關研究；再配裝置或防禦＋屬性）`, score: brain / BRAIN_GATE } : null;
     return { hair: nearest(HAIR_RULES, hairTotals), power: nearest(POWER_RULES, powerTotals), genius };
   }
 
-  // 每個零件的分數（1 以上＝成立），不看位置與上限；模擬與提示用
   function getPowerScores(parts) {
     const totals = powerTotalsOf(parts);
     return Object.fromEntries(POWER_RULES.map(rule => [rule.id, rule.score(parts, totals)]));
   }
-  // 成立的零件照分數排，同一個身體位置只留最高的一個，總數不超過 POWER_CAP（特殊原型佔一個）
   function getPowers(parts, limit = POWER_CAP) {
     const totals = powerTotalsOf(parts);
     const archetype = getArchetype(parts);
     const covered = new Set(ARCHETYPE_COVERS[archetype?.id] ?? []);
     const scored = POWER_RULES.map(rule => ({ id: rule.id, slot: rule.slot, name: rule.name, note: rule.note, score: rule.score(parts, totals) }))
       .filter(power => power.score >= 1 && !covered.has(power.id)).sort((a, b) => b.score - a.score);
-    // 整個人已經是橡膠就不需要射絲器
     const rubber = scored.some(power => power.id === "stretch");
     const taken = new Set(), picked = [];
     for (const power of scored) {
@@ -974,17 +939,7 @@
     return picked;
   }
 
-  // ── 天才路線與中途事件（業主 2026-12-06）──────────────────────────────
-  // 「要先走特殊路線才有可能辦到，就是都跟智商有關，或是歷經一些問題全部變成提升頭腦能力；
-  //   但提升頭腦能力也有可能變成蜘蛛、全身烈焰、岩石之軀」
-  // 做法：頭腦（brain）只有研究牌和「重傷閉關」事件長得出來。頭腦夠高才會：
-  //   ‧自己造出整套戰甲（天才裝甲：頭腦＋大量裝置）
-  //   ‧戴鐵面具、披斗篷、雙手握屬性魔導（鐵面君王：頭腦＋高防禦＋多屬性）
-  //   ‧碰上「實驗室事故」，衝進去救人就變異：全身烈焰、岩石之軀、蜘蛛感應，變哪一種看平常怎麼練
-  // 這三種與天才兩種只取一個，放在獨立的原型欄位，不跟一般超能搶兩個位置。
-  // 只取能力類型與輪廓，不用任何角色名字、標誌或原版配色。
   const brainOf = parts => ALL_PARTS.reduce((total, id) => total + (parts[id].brain || 0), 0);
-  // 門檻：python tools/sim.py 量的（隨機出牌幾乎碰不到、刻意走研究路線十天內走得到）
   const BRAIN_GATE = 40, LAB_GATE = 34;
   const ARCHETYPES = {
     genius_armor: { name: "天才裝甲", note: "頭腦加上大量裝置，自己造出整套動力戰甲" },
@@ -993,7 +948,6 @@
     rock_body: { name: "岩石之軀", note: "實驗室事故之後，整個身體變成岩石" },
     spider_sense: { name: "蜘蛛感應", note: "實驗室事故之後，頭上會閃危險感應，手腕能射絲" },
   };
-  // 特殊原型已經包含的超能不再重複佔位
   const ARCHETYPE_COVERS = { genius_armor: ["armor", "cannon"], spider_sense: ["web"], iron_tyrant: ["magic"],
     flame_body: ["elembody", "harden", "metal"], rock_body: ["elembody", "harden", "metal"] };
   const MUTATIONS = ["flame_body", "rock_body", "spider_sense"];
@@ -1010,7 +964,6 @@
     const id = armor >= tyrant ? "genius_armor" : "iron_tyrant";
     return { id, ...ARCHETYPES[id] };
   }
-  // 變異成哪一種：照平常怎麼練（火多→全身烈焰、地與防禦多→岩石之軀、長度彈性速度多→蜘蛛）
   function mutationFor(parts) {
     const sum = key => ALL_PARTS.reduce((total, id) => total + (parts[id][key] || 0), 0);
     const element = id => ALL_PARTS.reduce((total, part) => total + (parts[part].elements[id] || 0), 0);
@@ -1029,7 +982,6 @@
       choices: [{ id: "rush", label: "衝進去救人", detail: "會被照到，身體起變化（變成什麼看你平常怎麼練）" },
         { id: "cut", label: "拉下總電閘", detail: "安全收場，頭腦 +2" }] },
   };
-  // 每天開始前擲一次：頭腦夠了才可能碰上實驗室事故；打輸隔天比較容易重傷
   function rollEvent({ parts, day, lostLast = false, random = Math.random }) {
     if (day < 2) return null;
     if (!MUTATIONS.includes(parts.core?.mutation) && day >= 3 && brainOf(parts) >= LAB_GATE && random() < 0.45) return "lab_accident";
@@ -1053,7 +1005,6 @@
     }
     return { studyDay: false, message: "" };
   }
-  // 閉關那天：牌的效果全部換算成頭腦（力量、速度、防禦、體型、屬性都算進去），負荷照舊
   function studyEffect(effect) {
     const positive = key => Math.max(0, effect[key] || 0);
     const shape = positive("size") + positive("length") + positive("elasticity");
@@ -1062,14 +1013,7 @@
     return typeof effect.strain === "number" ? { brain, strain: effect.strain } : { brain };
   }
 
-  // 個人戰衣（業主 2026-12-01「至少要有 500 種以上的變化」）：見習期大家穿同一套橘色制服，
-  // 出到第 26 張牌（戰衣第二階）領到自己的戰衣——主色看最突出的能力、配色看第二突出的能力與種族、
-  // 面罩看頭部與超能、胸徽看主能力。主色刻意不跟屬性形態走，不然屬性拳／頭髮會跟身體糊成一塊。
-  // 撞既有角色的組合（紅藍、紅金、紅黃、紫綠、綠黑、青黑、白洋紅、星形＋圓盾…）在這裡直接排除。
   const COSTUME_STATS = ["power", "size", "guard", "speed", "length", "elasticity"];
-  // 牌池裡各數值的量級與分散度差很多（power 定型時三十幾、length 一兩點），所以比「高出一般人多少」：
-  // (數值 − 中位數) ÷ 四分位距。兩個數字都是 python tools/sim.py 量到的「第 26 張牌時」分布
-  // （起始牌池與第 5 級牌池取平均）。只除中位數會讓長尾的長度／彈性老是贏（第一版實測洋紅＋青佔六成）。
   const COSTUME_NORM = { power: [33, 17], size: [5.7, 2.7], guard: [32.5, 11.5], speed: [17, 13.5], length: [1.7, 1.45], elasticity: [2, 1.6] };
   const COSTUME_PRIMARY = {
     power: { id: "crimson", name: "赤紅", hex: "#d62f2a" },
@@ -1101,7 +1045,6 @@
     const species = ["human", "wolf", "cat", "rabbit"].indexOf(base.species ?? "human");
     const bodyIndex = ["male", "female", "neutral"].indexOf(base.body ?? "male");
     const start = (COSTUME_STATS.indexOf(second) * 3 + Math.max(species, 0) + Math.max(bodyIndex, 0) * 2) % COSTUME_SECOND.length;
-    // 能力＋配色合起來像某一位既有角色的組合也排除（臂砲配青藍、長弓配紫黑或綠金、橡膠配青藍）
     const powerBanned = new Set(powers.flatMap(id => POWER_COSTUME_BANNED[id] ?? []));
     let secondary = COSTUME_SECOND[start];
     for (let step = 0; step < COSTUME_SECOND.length; step++) {
@@ -1109,15 +1052,11 @@
       if (!COSTUME_BANNED.has(`${primary.id}+${pick.id}`) && !powerBanned.has(`${primary.id}+${pick.id}`)) { secondary = pick; break; }
     }
     const light = primary.id === "ivory";
-    // 第三色（腰帶、袖口線）：深底配白、淺底配黑
     const trim = light ? "#1b1a22" : secondary.id === "white" ? "#1b1a22" : "#f4f1e8";
-    // 胸徽：主能力定形狀；圓盾超能不配星形、雷鎚不配閃電，綠色不配圓環（都太像既有角色）
     let emblem = EMBLEMS[first];
     if ((emblem === "star" && powers.includes("shield")) || (emblem === "bolt" && powers.includes("hammer"))
       || (emblem === "ring" && primary.id === "jade")) emblem = EMBLEMS[second] === emblem ? "chevron" : EMBLEMS[second];
     if (emblem === "ring" && primary.id === "jade") emblem = "diamond";
-    // 面罩：防禦型／動力裝甲＝護目鏡罩；速度型＝風鏡；利爪、硬化＝蒙面巾；
-    // 其餘美漫重裝戴頭罩或眼罩、學院機動露臉或戴眼罩（日式英雄常露臉）
     let mask;
     if (powers.includes("armor") || first === "guard") mask = "visor";
     else if (powers.includes("engine") || powers.includes("hover") || first === "speed") mask = "goggles";
@@ -1128,7 +1067,6 @@
       key: `${primary.id}+${secondary.id}+${emblem}+${mask}`,
       name: `${primary.name}配${secondary.name}`,
       primary: primary.hex, secondary: secondary.hex, trim, emblem, mask,
-      // 胸徽底色要跟戰衣分得開：淺色戰衣用配色當底
       emblemDisc: light ? secondary.hex : trim, emblemMark: light ? "#eeeae0" : primary.hex,
     };
   }
@@ -1141,9 +1079,6 @@
       emblem: value.emblem, mask: value.mask, emblemDisc: value.emblemDisc, emblemMark: value.emblemMark };
   }
 
-  // 身材（2026-12-07）：練最多的部位決定骨架比例，最高的能力決定高矮寬窄，畢業生站在一起才分得出誰是誰。
-  // 每一項先除以「一百位配方畢業生的中位數」再比：力量、防禦、雙手、身體的數字天生比較大，直接比的話 83% 都是同兩種。
-  // 調平後的分佈（100 位）：倒三角 30／桶身 24／矮壯 24／長腿 22。倍率照出牌數漸進，五十張牌到頂，見習生一開始都一樣。
   const BUILD_TYPICAL = { power: 60, speed: 38, guard: 58, elasticity: 6.02, length: 4.34, size: 11.61 };
   const BUILD_TYPICAL_PART = { arms: 22.4, core: 22.92, butt: 13.28, legs: 11 };
   const BUILD_FRAMES = {
@@ -1169,8 +1104,6 @@
     return build;
   }
 
-  // 臉型（2026-12-07）：第二高的能力決定頭型與眼睛（最高的已經拿去決定高矮），練最多的部位再配一個臉上的記號。
-  // 一樣先除以中位數再比，倍率照出牌數漸進；記號要出牌過半（25 張）才出現，免得見習生的臉每出一張牌就換一次。
   const FACE_TYPES = {
     power: { id: "square", name: "方臉吊眼", eyeTall: 0.72, tilt: -0.2, brow: 1.7, headWide: 1.1 },
     speed: { id: "narrow", name: "長臉細眼", eyeTall: 0.6, eyeWide: 1.15, tilt: -0.12, headWide: 0.9, headLong: 1.08 },
@@ -1205,12 +1138,9 @@
     const foundation = clamp(parts.legs.length / 0.65 + parts.legs.guard / 16, 0, 1);
     const powerFrame = chest * (0.58 + 0.34 * arms + 0.08 * foundation);
     const diet = getDiet(parts);
-    // 一輪大約出 70 張牌（每天 7 張上下），係數照這個量攤：長相要到後半段才到頂
     const muscle = clamp(Math.max(powerFrame * 0.35, diet.tone * 0.04 + diet.power * 0.003), 0, 1);
     const belly = clamp(diet.fat * 0.075 - diet.tone * 0.02, 0, 1);
     const tier = diet.reps >= 50 ? 3 : diet.reps >= 26 ? 2 : diet.reps >= 8 ? 1 : 0;
-    // 路線：投資偏力量與體積＝美漫重裝；偏速度、長度、彈性＝學院機動。
-    // 牌池裡前者的總量是後者的 1.74 倍（2026-12-01 實算），所以後者乘 1.74 再比，兩條路才一樣好走
     const total = key => ALL_PARTS.reduce((sum, id) => sum + (parts[id][key] || 0), 0);
     const bulk = total("power") + 4 * total("size");
     const agile = (total("speed") + 4 * (total("length") + total("elasticity"))) * 1.74;
@@ -1248,7 +1178,6 @@
     return card.targets.filter(partId => {
       const part = state.parts[partId];
       if (card.condition && !card.condition(part, state)) return false;
-      // 身體格子：那個部位還放得下這塊積木才算
       return !state.grid || gridPlacements(card, partId, state.grid).length > 0;
     });
   }
@@ -1374,9 +1303,6 @@
     return FUSIONS[[active[0], active[1]].sort().join("+")] || active[0];
   }
 
-  // ══════════ 養成回合規則（2026-12-08 重作；遊戲和模擬器都只用這一份）══════════
-  // 畫面上只追五樣：精神（你的血）、課表（機器的血，打到滿就出戰）、能量、套餐盤、這回合會扣多少精神。
-  // 舊的「事故風險」拿掉，換成看得到的兩件事：機器這回合的出招，以及你出的牌適不適合這台機器。
   const TRAIN = {
     GOAL: 100,
     SCALE: 0.5, DRAW: 5, ENERGY_CAP: 3,            // 牌面訓練量換算成課表進度（調這個決定一天打幾回合）
@@ -1395,7 +1321,6 @@
     PLUS: 1.35,             // 升級過的牌：課表進度倍率
     PLUS_BRACE: 3,          // 升級過的裝備／休息牌：撐住再多這麼多
   };
-  // 四種牌各有一個固定的脾氣（顏色＝牌種）：
   const GROUP_KIT = {
     餐點: { tone: "red", heal: 1, note: "吃的：精神 +1" },
     訓練: { tone: "blue", hit: 1, push: 1.2, note: "操的：進度高，但這回合多扣 1 精神" },
@@ -1403,8 +1328,6 @@
     恢復: { tone: "white", brace: 6, note: "休息：撐住 6（擋掉 6 點扣精神，沒用完的留到下一回合）" },
     狀態: { tone: "gray", note: "機器塞給你的：打不出去，佔一張手牌，這場打完就消失" },
   };
-  // 十天十台機器。part＝這台機器操哪個部位（回合結束該部位負荷會上升，負荷高的部位有些牌放不上去）
-  // likes／hates＝適合／不適合的牌種。moves＝出招循環，big 是提前一回合預告的大招。
   const MACHINES = [
     { id: "treadmill", name: "高速跑步機", part: "legs", likes: "餐點", hates: null,
       story: "第一天先測體能。跑步機不會等人，吃飽了再上去比較撐得住喔。",
@@ -1441,11 +1364,9 @@
   function machineIntent(day, turn) {
     const machine = machineForDay(day), moves = machine.moves;
     const [name, damage, big = false] = moves[(Math.max(1, turn) - 1) % moves.length];
-    // 每打完一輪出招，機器再兇一點：拖愈久愈痛
     const lap = Math.floor((Math.max(1, turn) - 1) / moves.length);
     return { name, damage: damage + lap * 2, big, partId: machine.part, strain: big ? 2 : 1 };
   }
-  // 爬塔：對手記在 state.foe（哪台機器、一般／強敵／魔王、出招倍率）。強敵和魔王多一招「塞滿行程」：塞一張痠痛到你的棄牌堆。
   const MACHINE_BY_ID = Object.fromEntries(MACHINES.map(machine => [machine.id, machine]));
   const machineOf = state => MACHINE_BY_ID[state?.foe?.id] || MACHINES[0];
   function foeIntent(state, turn = state.assistantTurn) {
@@ -1466,17 +1387,14 @@
     }
     return result;
   }
-  // 今天的二十張牌（前五張是開場手牌）。level＝事務所等級，決定哪些牌已解鎖。
   function buildTrainingDeck(parts, level = 0) {
     const starters = ["chili_menu", "punch_bag", "frog_jump", "ice_bath", "mud_mask"];
     const payoffCards = ["deep_freeze", "magma_core", "thunder_shower"];
     const open = id => (CARD_BY_ID[id].unlock ?? 0) <= level;
     const remaining = CARDS.map(card => card.id).filter(id => !starters.includes(id) && !payoffCards.includes(id)).filter(open);
     const duplicates = ["static_patch", "cloud_candy", "protein_tower", "hero_yoga", "stone_skin", "frozen_pepper", "rain_dance"];
-    // 天才路線：頭腦開始長了，牌組每天保證有研究牌
     const studying = brainOf(parts ?? createFreshParts()) >= 15 ? ["all_night_thesis", "brain_fish_soup", "garage_workshop"].filter(open) : [];
     const deck = shuffleCards([...starters, ...payoffCards, ...studying, ...shuffleCards([...remaining, ...duplicates])].slice(0, 20));
-    // 開場手牌保證湊得出「前菜＋主菜」：套餐是主軸，第一回合就要能開始排
     const fresh = { parts: createFreshParts() };
     const usable = id => CARD_BY_ID[id].cost <= 2 && getValidTargets(CARD_BY_ID[id], fresh).length > 0;
     const opening = [];
@@ -1488,8 +1406,6 @@
     return [...shuffleCards(opening), ...deck];
   }
 
-  // ── 身體格子（2026-12-08）：英雄今天的身體容量。每張牌是一塊積木，要放進對應部位的格子。──
-  // 每天清空；某個部位排到一格不剩＝「練滿」，那個部位的招式熟練 +1，熟練到 GRID.ULTIMATE 就學會大招。
   const GRID_ROWS = [
     "..HH..",
     "..HH..",
@@ -1511,7 +1427,6 @@
   };
   const PART_CELLS = Object.fromEntries(ALL_PARTS.map(partId => [partId, []]));
   GRID_ROWS.forEach((line, row) => [...line].forEach((mark, col) => { if (GRID_KEY[mark]) PART_CELLS[GRID_KEY[mark]].push([row, col]); }));
-  // 積木形狀：格數＝費用＋1（配菜是小塊，格數＝費用，最少 1 格）
   const SHAPES = {
     1: [[[0, 0]]],
     2: [[[0, 0], [0, 1]]],
@@ -1534,7 +1449,6 @@
   };
   const cellKey = (row, col) => `${row},${col}`;
   const takenCells = grid => new Set((grid || []).flatMap(piece => piece.cells.map(([row, col]) => cellKey(row, col))));
-  // 這個形狀在某個部位還能怎麼放（所有旋轉、所有位置）
   function shapePlacements(shape, partId, grid) {
     const taken = takenCells(grid), region = new Set(PART_CELLS[partId].map(([row, col]) => cellKey(row, col)));
     const list = [], seen = new Set();
@@ -1551,7 +1465,6 @@
   const SHAPE_OF = {};
   function cardShape(card) {
     if (SHAPE_OF[card.id]) return SHAPE_OF[card.id];
-    // 配菜和讀書的牌（長頭腦）是小塊：格數＝費用。頭只有 4 格，讀書路線才塞得下
     const small = card.recipeRole === "配菜" || (card.effect?.brain || 0) > 0;
     const size = clamp(small ? card.cost : card.cost + GRID.EXTRA, 1, 4);
     const options = SHAPES[size].filter(shape => card.targets.some(partId => shapePlacements(shape, partId, []).length));
@@ -1560,7 +1473,6 @@
   }
   const gridPlacements = (card, partId, grid) => shapePlacements(cardShape(card), partId, grid);
   const cardElements = card => Object.keys(card.effect?.elements || {});
-  // 這塊積木放在這裡會怎樣：練滿了哪個部位、跟幾塊同屬性的積木相鄰
   function previewGridPlacement(state, card, partId, cells) {
     const grid = state.grid || [], taken = takenCells(grid);
     cells.forEach(([row, col]) => taken.add(cellKey(row, col)));
@@ -1578,9 +1490,7 @@
   }
   const freshMastery = () => Object.fromEntries(ALL_PARTS.map(partId => [partId, 0]));
 
-  // 這張牌現在打出去會怎樣（不改任何東西，畫面預覽和實際結算都用它）
   function previewTrainingCard(card, tray, ctx) {
-    // ctx＝整個 state（爬塔：看 state.foe 和道具）；舊工具傳天數也還能用
     const state = ctx && typeof ctx === "object" ? ctx : null, relics = state?.run?.relics || [];
     const machine = state ? machineOf(state) : machineForDay(ctx), kit = GROUP_KIT[card.group] || {};
     const has = role => tray.some(item => item.role === role);
@@ -1598,7 +1508,6 @@
     }
     const fit = machine.likes === card.group ? "like" : machine.hates === card.group ? "hate" : null;
     const fitScale = fit === "like" ? TRAIN.LIKE + (relics.includes("magnet") ? 0.3 : 0) : fit === "hate" ? TRAIN.HATE : 1;
-    // 道具：蛋白粉（每場第一張訓練牌 +6）、計步器（這回合第 3 張牌撐住 +3）、套餐筆記（吃完多抽 1）
     const protein = relics.includes("protein") && card.group === "訓練" && !state?.fightFlags?.protein;
     const third = relics.includes("pedometer") && (state?.cardsThisTurn || 0) === 2;
     return {
@@ -1611,20 +1520,17 @@
     };
   }
 
-  // 這回合結束會扣多少精神：機器出招＋不適合的牌多扣的－撐住
   function trainingIncoming(state) {
     const intent = state.foe ? foeIntent(state) : machineIntent(state.day, state.assistantTurn);
     const raw = intent.damage + (state.hit || 0);
     return { intent, base: intent.damage, hit: state.hit || 0, brace: state.brace || 0, total: Math.max(0, raw - (state.brace || 0)) };
   }
 
-  // 出一張牌（只算數字；動畫、抽牌由呼叫的人做）。回傳這張牌的結算。
   function playTrainingCard(state, card, partId, cells) {
     const result = previewTrainingCard(card, state.combo, state.foe ? state : state.day);
     const top = state.maxMorale || MAX_SPIRIT, goal = state.goal || TRAIN.GOAL;
     if (result.protein) state.fightFlags = { ...(state.fightFlags || {}), protein: true };
     state.cardsThisTurn = (state.cardsThisTurn || 0) + 1;
-    // 爬塔：牌從手上進棄牌堆；精神喊話（能量／精神／抽牌）也在這裡結算
     const held = state.foe ? state.hand.indexOf(card.id) : -1;
     if (held >= 0) { state.hand.splice(held, 1); state.discard.push(card.id); }
     if (state.foe && card.spiritShout) {
@@ -1633,7 +1539,6 @@
       result.draws += card.spiritShout.draw || 0;
     }
     if (state.grid) {
-      // 沒指定放哪就放第一個放得下的位置
       const spot = cells || gridPlacements(card, partId, state.grid)[0];
       if (spot) {
         const placed = previewGridPlacement(state, card, partId, spot);
@@ -1661,7 +1566,6 @@
     return result;
   }
 
-  // 結束回合：機器出招、被操的部位負荷上升、進下一回合。回傳這回合實際扣了多少。
   function endTrainingTurn(state) {
     const incoming = trainingIncoming(state);
     state.morale = clamp(state.morale - incoming.total, 0, state.maxMorale || MAX_SPIRIT);
@@ -1669,7 +1573,6 @@
     state.hit = 0;
     state.risk = 0;
     if (state.foe) {
-      // 爬塔：撐住不留（有護腰才留）、手牌全丟、機器塞牌；抽新的一手由呼叫的人用 drawCards 做
       const relics = state.run?.relics || [];
       state.brace = relics.includes("belt") ? left : 0;
       state.discard.push(...state.hand.splice(0));
@@ -1691,7 +1594,6 @@
     return incoming;
   }
 
-  // ══ 爬塔（2026-12-08）：三幕分岔地圖、固定牌組、血量跨關、打完挑獎勵、休息／商店／強敵／魔王、道具與飲料 ══
   const RUN = {
     ACTS: 3, ROWS: 7, COLS: 4, PATHS: 3,
     HP: 70, GOLD: 50, DRAW: TRAIN.DRAW, ENERGY: 3, POTIONS: 2,
@@ -1734,7 +1636,6 @@
   const between = (low, high) => low + Math.floor(Math.random() * (high - low + 1));
   const baseId = id => CARD_BY_ID[id]?.base || id;
   const PAYOFF = ["deep_freeze", "magma_core", "thunder_shower"];
-  // 稀有度：費用 3 或要先有屬性才打得出去的＝大招（稀有）；收尾、喊話、訓練量高的＝進階；其他＝基本
   function rarityOf(card) {
     if (card.status) return "status";
     if (card.cost >= 3 || PAYOFF.includes(baseId(card.id))) return "rare";
@@ -1760,7 +1661,6 @@
     if (id === "megaphone") { state.maxMorale -= 6; state.morale = clamp(state.morale, 1, state.maxMorale); }
   }
 
-  // 地圖：ROWS 排、每排最多 COLS 個點，PATHS 條路往上走（不交叉）。第 0 排一定是訓練、中間一排寶箱、最後一排休息，再上去是魔王。
   function buildMap() {
     const rows = RUN.ROWS, cols = RUN.COLS, grid = Array.from({ length: rows }, () => Array(cols).fill(null)), edges = [];
     const crosses = (row, from, to) => edges.some(edge => edge[0] === row && ((edge[1] < from && edge[2] > to) || (edge[1] > from && edge[2] < to)));
@@ -1797,7 +1697,6 @@
       }
       if (node.row === rows - 1) node.next = ["boss"];
     }
-    // 每一幕至少一間商店、一個強敵
     const free = nodes.filter(node => [2, 4, 5].includes(node.row));
     for (const need of ["shop", "elite"]) {
       if (nodes.some(node => node.type === need)) continue;
@@ -1808,7 +1707,6 @@
     return { nodes };
   }
   const nodeOf = (run, id) => run.map.nodes.find(node => node.id === id) || null;
-  // 現在可以走到哪幾個點
   function openNodes(run) {
     if (!run.at) return run.map.nodes.filter(node => node.row === 0).map(node => node.id);
     return nodeOf(run, run.at)?.next ?? [];
@@ -1824,7 +1722,6 @@
     return state.run;
   }
 
-  // 抽牌：牌庫空了就把棄牌洗回來；手牌滿了就停
   function drawCards(state, count) {
     let drawn = 0;
     for (let index = 0; index < count; index += 1) {
@@ -1862,7 +1759,6 @@
     run.screen = "fight";
   }
 
-  // 打贏：負荷退一點、道具回血，然後開獎勵
   function winFight(state) {
     const run = state.run, node = nodeOf(run, run.at), relics = run.relics, kind = state.foe?.kind || "normal";
     ALL_PARTS.forEach(id => { state.parts[id].strain = clamp(state.parts[id].strain - RUN.STRAIN_REST, 0, 6); });
@@ -1880,6 +1776,7 @@
       potion: Math.random() < (kind === "normal" ? 0.35 : 0.6) ? pick(Object.keys(POTIONS)) : null, potionTaken: false,
       bossRelics: null,
     };
+    collectReward(state);
     run.screen = "reward";
     return run.reward;
   }
@@ -1887,9 +1784,14 @@
     const run = state.run, spare = freeRelics(run);
     run.reward = { kind: "chest", gold: between(20, 30), goldTaken: false, cards: [], cardTaken: true,
       relic: spare.length ? pick(spare) : null, relicTaken: false, potion: null, potionTaken: false, bossRelics: null };
+    collectReward(state);
     run.screen = "reward";
   }
-  // 拿獎勵：what＝gold／relic／potion／card（card 要帶牌的 id）／skip（不拿牌）／boss（帶道具 id）
+  function collectReward(state) {
+    takeReward(state, "gold");
+    takeReward(state, "relic");
+    takeReward(state, "potion");
+  }
   function takeReward(state, what, id) {
     const run = state.run, reward = run.reward;
     if (!reward) return false;
@@ -1904,7 +1806,6 @@
     if (what === "boss" && reward.bossRelics?.includes(id)) { gainRelic(state, id); reward.bossRelics = null; return true; }
     return false;
   }
-  // 魔王之後的實戰打完：贏了回血＋三選一魔王道具；輸了扣血、沒有道具
   function afterShowdown(state, victory) {
     const run = state.run;
     if (victory) {
@@ -1913,14 +1814,12 @@
       if (run.reward && run.act < RUN.ACTS) run.reward.bossRelics = spare.sort(() => Math.random() - 0.5).slice(0, 3);
     } else state.morale = Math.max(1, state.morale - Math.ceil(state.maxMorale * 0.2));
   }
-  // 這一幕結束，進下一幕（回傳 false＝整輪打完了）
   function nextAct(state) {
     const run = state.run;
     if (run.act >= RUN.ACTS) return false;
     Object.assign(run, { act: run.act + 1, map: buildMap(), at: null, visited: [], reward: null, screen: "map", lastFoe: null });
     return true;
   }
-  // 走到地圖上的一個點
   function enterNode(state, nodeId) {
     const run = state.run;
     if (!openNodes(run).includes(nodeId)) return null;
@@ -1936,7 +1835,6 @@
   }
   const leaveNode = state => { Object.assign(state.run, { screen: "map", reward: null, shop: null, event: null }); };
 
-  // 休息站：睡覺回血，或把一張牌升級
   const restHeal = state => Math.ceil(state.maxMorale * RUN.REST_HEAL);
   function restSleep(state) {
     state.morale = clamp(state.morale + restHeal(state), 0, state.maxMorale);
@@ -1956,12 +1854,11 @@
     return true;
   }
 
-  // 商店：牌、道具、飲料，還有「刪一張牌」（每刪一次變貴）
   function makeShop(state) {
     const run = state.run, price = { common: [38, 48], uncommon: [62, 78], rare: [115, 135] };
-    const ids = [...rollCards(2, { common: 70, uncommon: 30, rare: 0 }, run.level), ...rollCards(1, { common: 0, uncommon: 1, rare: 0 }, run.level), ...rollCards(1, { common: 0, uncommon: 0, rare: 1 }, run.level)];
-    const spare = freeRelics(run).sort(() => Math.random() - 0.5).slice(0, 2);
-    const drinks = Object.keys(POTIONS).sort(() => Math.random() - 0.5).slice(0, 2);
+    const ids = [...rollCards(1, { common: 70, uncommon: 30, rare: 0 }, run.level), ...rollCards(1, { common: 0, uncommon: 1, rare: 0 }, run.level), ...rollCards(1, { common: 0, uncommon: 0, rare: 1 }, run.level)];
+    const spare = freeRelics(run).sort(() => Math.random() - 0.5).slice(0, 1);
+    const drinks = Object.keys(POTIONS).sort(() => Math.random() - 0.5).slice(0, 1);
     return {
       cards: [...new Set(ids)].map(id => ({ id, price: between(...price[rarityOf(CARD_BY_ID[id])]), sold: false })),
       relics: spare.map(id => ({ id, price: between(125, 155), sold: false })),
@@ -1969,7 +1866,6 @@
       removed: false,
     };
   }
-  // kind＝card／relic／potion（index）或 remove（index＝牌組裡第幾張）
   function buyShop(state, kind, index) {
     const run = state.run, shop = run.shop;
     if (!shop) return false;
@@ -1987,7 +1883,6 @@
     if (kind === "potion") run.potions.push(item.id);
     return true;
   }
-  // 喝飲料（運動飲料隨時能喝，其他只能在打機器的時候）
   function usePotion(state, index) {
     const run = state.run, id = run.potions[index], fighting = run.screen === "fight" && !state.trainingResolved;
     if (!POTIONS[id] || (!fighting && !POTIONS[id].anytime)) return null;
@@ -1999,7 +1894,6 @@
     return id;
   }
 
-  // 地圖上的問號：need＝選這個選項要多少贊助金；choose＝選完還要從牌組挑一張（remove 刪掉／upgrade 升級）
   const RUN_EVENTS = {
     sponsor: { title: "贊助商來訪", text: "飲料廠商想找英雄拍廣告，條件是今天陪他們站一整個下午。",
       choices: [{ id: "shoot", label: "拍！", detail: "贊助金 +45，精神 -6" }, { id: "decline", label: "婉拒，回去睡覺", detail: "精神 +8" }] },
@@ -2017,7 +1911,6 @@
     if (state.morale < state.maxMorale * 0.5) list.push("injury_retreat");
     return pick(list.filter(id => id !== state.run.lastEvent) );
   }
-  // 選事件的選項。choose 類的選項要帶 index（牌組裡第幾張）。回傳 { message }，選不了回傳 null
   function resolveRunEvent(state, choiceId, index) {
     const run = state.run, eventId = run.event, info = RUN_EVENTS[eventId], choice = info?.choices.find(item => item.id === choiceId);
     if (!choice || (choice.need && run.gold < choice.need)) return null;

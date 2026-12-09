@@ -1,11 +1,8 @@
-// 英雄製造所：3D 舞台。養成畫面一位英雄；戰鬥畫面英雄與怪人同場、同一套描邊色階。
-// 取代舊的 hero-maker-3d-preview.mjs（對外介面相容：setActive／update／setBaseline／setPose／setAngle）。
 import * as THREE from "three";
 import { OrbitControls } from "./assets/vendor/three-r160/OrbitControls.js";
 import { VILLAIN_PALETTES } from "./hero-maker-hero-cel.mjs";
 import { preloadRig, createRigHero } from "./hero-maker-hero-rig.mjs";
 
-// 模型與動作庫只載一次；這個模組被 import() 完成時就保證可以同步建立英雄
 await preloadRig();
 
 function makeRenderer(viewport) {
@@ -95,8 +92,6 @@ export function mountHeroPreview(viewport, initialAppearance) {
     spanWide = THREE.MathUtils.damp(spanWide, Math.max(2.2, Math.hypot(size.x, size.z)), 6, dt);
     shadow.scale.set(Math.max(0.6, size.x * 0.5), Math.max(0.4, size.z * 0.42), 1);
     const aspect = w / h;
-    // 檢視區最下面一條是英雄台詞的字幕條，取景往上讓出那一段，腳不會被字幕蓋住
-    // 字幕條現在在檢視區外面（hero-maker-comic.css），不用再讓出底部，英雄可以放大
     const fit = Math.max((top + 0.3) * 1.04, (spanWide + 0.5) / aspect);
     viewHeight = THREE.MathUtils.damp(viewHeight, fit, 8, dt);
     const focusY = top * 0.5 - 0.06;
@@ -117,7 +112,6 @@ export function mountHeroPreview(viewport, initialAppearance) {
     setBaseline(enabled) { baseline = enabled; },
     setPose(next) { pose = next; },
     playOnce(next, seconds = 1) { oncePose = next; onceUntil = (runner.time ?? 0) + seconds; },
-    // 英雄現在在檢視區裡的位置（0～1）：頭頂、脖子、腰、屁股下緣、腳底的高度，身體中線與半寬
     bands() {
       if (!width || !height) return null;
       const bones = hero.bones, point = new THREE.Vector3();
@@ -128,7 +122,6 @@ export function mountHeroPreview(viewport, initialAppearance) {
       const centre = at(pelvis.x, pelvis.y, pelvis.z);
       const unit = Math.abs(at(1, 0, 0).x - at(0, 0, 0).x) || 1 / (camera.right - camera.left);
       return {
-        // 頭很大的 Q 版身材：脖子骨頭在頭的模型裡面，頭與身體的分界取脖子往胸口 60% 的位置
         x: centre.x, top: at(0, hero.bounds.max.y, 0).y, neck: at(0, neck.y + (chest.y - neck.y) * 0.6, 0).y,
         rawNeck: at(0, neck.y, 0).y, chest: at(0, chest.y, 0).y, pelvis: centre.y,
         waist: at(0, pelvis.y + (chest.y - pelvis.y) * 0.35, 0).y, hip: at(0, pelvis.y * 0.68, 0).y, feet: at(0, 0, 0).y,
@@ -154,7 +147,6 @@ function impactSprite() {
   const ctx = canvas.getContext("2d");
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  // 字卡畫在兩位角色「後面」（有深度測試、位置在他們身後），所以不管角色怎麼動都不會蓋到臉
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: true, depthWrite: false, transparent: true }));
   sprite.visible = false;
   function draw(word, fill) {
@@ -205,7 +197,6 @@ export function mountBattleArena(viewport, heroAppearance) {
 
   function burst(target, fill) {
     impact.draw(IMPACT_WORDS[wordIndex++ % IMPACT_WORDS.length], fill);
-    // 打在腰腹高度、偏向兩人中間：直接取骨頭位置（用身高比例估，頭很大的英雄會估到臉上）
     const waist = target.avatar.bones.spine_01.getWorldPosition(new THREE.Vector3());
     impact.sprite.position.set(target.x - target.side * 0.9, waist.y + 0.35, -2.5);
     impact.sprite.visible = true;
@@ -276,7 +267,6 @@ export function mountBattleArena(viewport, heroAppearance) {
       impact.sprite.material.rotation = Math.sin(impactTime * 40) * 0.05;
       if (impactTime > 0.34) impact.sprite.visible = false;
     }
-    // 下緣多留一段：畫面最下面有戰況列與招式名牌，腳（含往下長的屬性腳）要站在它們上方
     camera.top = viewHalf * 2.24 - 1.45; camera.bottom = -1.45;
     camera.right = viewHalf * aspect; camera.left = -camera.right;
     camera.position.x = Math.sin(time * 90) * shake * 0.12;
@@ -306,12 +296,9 @@ export function mountBattleArena(viewport, heroAppearance) {
     },
     finish(victory) { hero.state = victory ? "win" : "lose"; enemy.state = victory ? "lose" : "win"; },
     reset() { hero.state = enemy.state = "idle"; hero.action = enemy.action = null; },
-    // 出招碰到（或落空）的那一格會呼叫：handler("hit"｜"miss", "hero"｜"enemy" ← 挨打的那一方)
     onImpact(handler) { listener = handler; },
-    // 某一方胸口現在在檢視區裡的位置（0～1），給飄出來的傷害數字用
     screenPoint(who) {
       const unit = who === "hero" ? hero : enemy;
-      // 取頭頂上方（數字往上飄，不蓋臉）
       const head = unit.avatar.bones.Head.getWorldPosition(new THREE.Vector3());
       const chest = unit.avatar.bones.spine_03.getWorldPosition(new THREE.Vector3());
       const point = head.setY(head.y + (head.y - chest.y) * 2.1).project(camera);

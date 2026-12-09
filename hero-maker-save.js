@@ -1,7 +1,6 @@
 (() => {
   "use strict";
 
-  // 第二版（2026-12-08 爬塔）：多了地圖、牌組、道具、飲料。舊的十日制存檔格式不相容，讀不到就開新的一輪。
   const key = "hero-maker-run-v2";
   const { ALL_PARTS, BASE_ELEMENTS, EFFECTS, CARD_BY_ID, MAX_SPIRIT } = globalThis.HeroMakerRules;
   const isObject = value => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -33,7 +32,6 @@
         elementOrder: [...part.elementOrder], forcedEffect: part.forcedEffect,
         fat: number(part.fat, 0, 40) ? part.fat : 0, tone: number(part.tone, 0, 40) ? part.tone : 0,
         reps: number(part.reps, 0, 200) ? part.reps : 0, gear: number(part.gear, 0, 40) ? part.gear : 0,
-        // 天才路線（舊存檔沒有＝0／沒變異）
         brain: number(part.brain, 0, 30) ? part.brain : 0,
         mutation: ["flame_body", "rock_body", "spider_sense"].includes(part.mutation) ? part.mutation : null,
       };
@@ -137,7 +135,6 @@
     if (!parts) return null;
     const wins = value.wins ?? 0, losses = value.losses ?? 0, runNumber = value.runNumber ?? 1, bestWins = value.bestWins ?? 0;
     if (!integer(wins, 0, 3) || !integer(losses, 0, 3) || !integer(runNumber, 1, 1000000) || !integer(bestWins, 0, 10)) return null;
-    // 打機器的那些欄位：正在打（或剛打完、還在看實戰結果）才檢查；在地圖上的時候一律清成空的
     const fighting = value.phase !== "map";
     let fight = { foe: null, goal: 100, load: 0, assistantTurn: 1, maxEnergy: 3, energy: 3, brace: 0, hit: 0, combo: [], comboName: "等待前菜", comboMultiplier: 1,
       hand: [], drawPile: [], discard: [], trainingResolved: false, trainingOutcome: null, playedCount: 0, cardsThisTurn: 0, fightFlags: {} };
@@ -173,11 +170,9 @@
       mastery: Object.fromEntries(ALL_PARTS.map(partId => [partId, number(value.mastery?.[partId], 0, 99) ? value.mastery[partId] : 0])),
       fatigue: 0, burnedCount: 0, mulliganAvailable: false, parts, battle,
       wins, losses, runNumber, bestWins,
-      // 個人戰衣（還沒定型＝null，下次到第二階再定）
       costume: RULES?.readCostume?.(value.costume) ?? null,
       pendingEvent: null,
       studyDay: value.studyDay === true,
-      // 這一輪的紀錄；有怪字的那幾筆丟掉，不讓整份存檔作廢
       log: Array.isArray(value.log) ? value.log.filter(label).slice(-400) : [],
       busy: false, selectedCardId: null, previewCardId: null, draggingCardId: null,
       pointerDrag: null, suppressClickCardId: null,

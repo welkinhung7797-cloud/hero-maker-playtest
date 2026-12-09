@@ -23,7 +23,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 */
 
-// Mode B from the original hero-maker-fire-lab.html.
 const SNOISE = `
   vec3 mod289(vec3 x){ return x - floor(x*(1.0/289.0))*289.0; }
   vec4 mod289(vec4 x){ return x - floor(x*(1.0/289.0))*289.0; }
@@ -71,20 +70,16 @@ const SNOISE = `
     m = m*m;
     return 42.0 * dot(m*m, vec4(dot(p0,x0), dot(p1,x1), dot(p2,x2), dot(p3,x3)));
   }
-  // 兩層版：形狀更大塊、更圖形化，適合卡通火
   float fbm2(vec3 p){
     return abs(snoise(p)) * 0.62 + abs(snoise(p * 2.05)) * 0.3;
   }
 `;
 
-// 卡通火配色：外焰橘 → 中焰黃 → 核心近白，最外圈黑邊呼應英雄描邊
 const CEL = `
   const vec3 OUTLINE_C = vec3(0.10, 0.07, 0.04);
   uniform vec3 OUTER_C; uniform vec3 MID_C; uniform vec3 CORE_C;
 `;
 
-// 參數表：每種屬性一列（輪廓／三色／捲動速度／啃咬強度）。新屬性＝加一列，不另寫著色器。
-// 捲動速度 0＝靜止的結晶或岩塊；負值＝往下流（水、雨）。
 export const ELEMENT_FORMS = {
   fire:         { shape: "flame",   outer: "#ff4a21", mid: "#ffb329", core: "#fff5cc", speed: 2.0, turb: 1.0 },
   explosion:    { shape: "flame",   outer: "#e8311c", mid: "#ff8a1c", core: "#fff1a8", speed: 3.4, turb: 1.5 },
@@ -116,13 +111,9 @@ const profile = (count, radius) => Array.from({ length: count + 1 },
   (_, i) => new THREE.Vector2(Math.max(radius(i / count), 0.0005), i / count * FLAME_H));
 const SHAPES = {
   flame: toonFlameGeo,
-  // 結晶：六角、直線收尖，稜面分明
   crystal: new THREE.LatheGeometry(profile(8, t => (t < 0.22 ? 0.2 + 1.2 * t : 0.464 * (1 - (t - 0.22) / 0.78)) * 0.95), 8),
-  // 岩塊：七角的矮胖石頭
   boulder: new THREE.LatheGeometry(profile(10, t => t > 0.7 ? 0 : Math.pow(Math.sin(Math.PI * t / 0.7), 0.5) * 0.56), 14),
-  // 水滴：下圓上尖
   drop: new THREE.LatheGeometry(profile(24, t => Math.pow(Math.sin(Math.PI * Math.pow(t, 0.55)), 0.9) * (1 - 0.5 * t) * 0.5), 28),
-  // 閃電：細長、四角的鋸齒狀
   bolt: new THREE.LatheGeometry(profile(12, t => (0.1 + 0.26 * Math.abs(Math.sin(t * Math.PI * 3.2))) * (1 - 0.8 * t)), 8),
 };
 
@@ -132,7 +123,6 @@ export function createCartoonFire(parent, effectId = "fire") {
   const toonFlameMat = new THREE.ShaderMaterial({
     transparent: false, depthWrite: true, side: THREE.FrontSide,
     uniforms: { uTime: { value: 0 }, uTurb: { value: form.turb }, uSpeed: { value: form.speed },
-      // 結晶與岩塊是硬的，不擺動；其他形態都會擺
       uSway: { value: form.shape === "crystal" || form.shape === "boulder" ? 0 : form.shape === "bolt" ? 1.5 : 1 },
       OUTER_C: tone(form.outer), MID_C: tone(form.mid), CORE_C: tone(form.core) },
     vertexShader: `
@@ -141,8 +131,6 @@ export function createCartoonFire(parent, effectId = "fire") {
       void main(){
         vLocal = position;
         vN = normalize(normalMatrix * normal);
-        // 動態靠形狀自己動，不靠雜訊：火舌越高擺越大、帶一點扭轉，整體再呼吸
-        // （業主 2026-12-01：「火焰也不夠動畫感 太多雜訊」）
         vec3 p = position;
         float h = clamp(p.y / 1.85, 0.0, 1.0);
         float t = uTime * abs(uSpeed);
@@ -163,13 +151,9 @@ export function createCartoonFire(parent, effectId = "fire") {
       varying vec3 vLocal; varying vec3 vN; varying vec3 vView;
       void main(){
         float h = clamp(vLocal.y / 1.85, 0.0, 1.0);
-        // 正對鏡頭的地方最「厚」→ 核心自然落在輪廓中央
         float facing = clamp(dot(normalize(vN), normalize(vView)), 0.0, 1.0);
-        // 噪聲往上捲動＋垂直拉長，做出舔動的火舌；越高處啃得越兇
-        // 只用一層低頻雜訊：咬出來的是幾塊大火舌，不是碎點
         float n = abs(snoise(vec3(vLocal.xz * 1.15, vLocal.y * 0.62 - uTime * uSpeed * 0.8)));
         float body = 1.0 - pow(h, 1.5);
-        // 啃咬只發生在輪廓邊緣與頂端；正對鏡頭的內部完全不咬，色層才會是乾淨的同心層
         float edge = pow(1.0 - facing, 1.6);
         float bite = (n - 0.3) * edge * (0.35 + 1.6 * h) * 1.5 * uTurb;
         float d = body * (0.34 + 0.92 * facing) - bite;

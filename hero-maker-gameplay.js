@@ -12,13 +12,10 @@
     createFreshParts, getCardTrainingValue, getCardRisk,
     applyCardEffect, resolveEffect
   } = rules;
-  // 髮型由養成決定（rules.getHairStyle），外觀資料裡已經帶著，這裡不再另外指定
-  // 開場選的基礎（體型與種族）存在局外層，這裡併進外觀資料
   function getHeroAppearance(parts) {
     const appearance = rules.getHeroAppearance(parts);
     const physique = appearance.physique;
     physique.base = meta?.base() ?? { body: "male", species: "human" };
-    // 個人戰衣：戰衣第二階（第 26 張牌）那一刻定型、存進存檔，之後不會每天換色
     const fresh = rules.getCostume(parts, physique.base, physique.route, physique.powers);
     if (parts === state.parts) {
       if (physique.tier >= 2 && !state.costume) state.costume = fresh;
@@ -27,7 +24,6 @@
     return appearance;
   }
   globalThis.addEventListener("hero-base-changed", () => updateHeroPreview());
-  // 超能的專屬招式：名稱、傷害倍率、附帶效果（slow＝打掉對手的行動值，shield＝給自己護盾）、用哪個部位的動作演出
   const POWER_MOVES = {
     blast: { name: "雙掌連環爆破", damage: 1.6, partId: "arms" },
     engine: { name: "排氣全開迴旋踢", damage: 1.35, slow: 4, partId: "legs" },
@@ -40,7 +36,6 @@
     shield: { name: "圓盾衝撞", damage: 1.15, shield: 12, partId: "core" },
     hover: { name: "空中俯衝", damage: 1.3, slow: 5, partId: "legs" },
     eyebeam: { name: "雙眼射線", damage: 1.55, slow: 3, partId: "head" },
-    // 能力零件第二批（2026-12-06）
     stretch: { name: "橡膠火箭拳", damage: 1.5, slow: 3, partId: "arms" },
     blade: { name: "雙刀十字斬", damage: 1.6, partId: "arms" },
     bow: { name: "三連穿雲箭", damage: 1.4, slow: 4, partId: "head" },
@@ -57,15 +52,12 @@
     elembody: { name: "元素解放", damage: 1.7, shield: 6, partId: "core" },
     stealth: { name: "影子偷襲", damage: 1.6, slow: 4, partId: "legs" },
     clones: { name: "分身圍毆", damage: 1.65, slow: 3, partId: "arms" },
-    // 特殊原型（天才路線、實驗室事故）的招式：跟超能一起輪，而且排在最前面
     genius_armor: { name: "全武裝齊射", damage: 1.9, shield: 6, partId: "arms" },
     iron_tyrant: { name: "鐵腕魔導砲", damage: 1.8, slow: 4, partId: "arms" },
     flame_body: { name: "烈焰新星", damage: 1.85, partId: "core" },
     rock_body: { name: "岩石重拳", damage: 1.7, shield: 14, partId: "arms" },
     spider_sense: { name: "危險感應反擊", damage: 1.5, slow: 6, partId: "legs" }
   };
-  // 十個怪人各自的弱點（用那個部位的招式打，傷害 ×1.4）與特殊機制：
-  // first＝開場搶先出手、regen＝每隔幾拍回血、enrage＝血量過半後變兇、thick＝血特別厚
   const ENEMY_TRAITS = [
     { weak: "legs", quirk: null, text: "弱點：雙腳的招式（跑得掉就不用加班）" },
     { weak: "arms", quirk: "regen", text: "弱點：雙手的招式（把表單撕了）｜會自己補血" },
@@ -132,7 +124,6 @@
     battleToken: 0,
     battle: null,
     costume: null,
-    // 中途事件：pendingEvent＝還沒選的事件代號；studyDay＝今天閉關研究（出牌全部變頭腦）
     pendingEvent: null,
     studyDay: false,
     parts: createFreshParts()
@@ -221,13 +212,11 @@
     continueButton: $("#continueButton")
   };
 
-  // ── 動態（2026-12-08 業主：操作與動態要做到卡牌遊戲標竿的程度，包含指引箭頭）──
   const frame = $("#gameFrame");
   const SVG_NS = "http://www.w3.org/2000/svg";
   let aimSvg = null, flightFrom = null, lastEnergy = null, lastImpact = null, previewDownAt = null;
   const drawMarks = new Map();
   const frameLocal = (x, y) => { const box = frame.getBoundingClientRect(); return [x - box.left, y - box.top]; };
-  // position: fixed 在這個畫框裡是相對畫框還是相對視窗，看瀏覽器怎麼處理容器；放一個探針量出原點，兩種都對
   function fixedOrigin() {
     const probe = document.createElement("i");
     probe.style.cssText = "position:fixed;left:0;top:0;width:0;height:0";
@@ -237,7 +226,6 @@
     return { x: box.left, y: box.top };
   }
 
-  // 瞄準箭頭：從牌的上緣彎到游標，一節一節由小到大，最後一節是箭頭；指到可用部位時變色
   function drawAimArrow(startX, startY, endX, endY, hot) {
     if (!aimSvg) {
       aimSvg = document.createElementNS(SVG_NS, "svg");
@@ -263,7 +251,6 @@
     if (aimSvg) aimSvg.style.display = "none";
   }
 
-  // 牌打到部位上：一圈爆點＋每個效果一行數字往上飄
   function spawnImpact(center, card) {
     const [x, y] = frameLocal(center.x, center.y);
     const burst = document.createElement("i");
@@ -275,7 +262,6 @@
     const shown = state.studyDay ? [{ text: `頭腦 +${rules.studyEffect(card.effect).brain}` }] : card.tags;
     shown.forEach((tag, index) => floatText(x, y, tag.text, tag.kind, index));
   }
-  // 一行往上飄的字；同時好幾行就一行一行往上排、錯開一點時間
   function floatText(x, y, label, kind, index = 0) {
     const number = document.createElement("b");
     number.className = `float-num ${kind || ""}`;
@@ -286,7 +272,6 @@
     frame.append(number);
     setTimeout(() => number.remove(), 1400 + index * 90);
   }
-  // 練滿一個部位：格子正上方蓋一個章；學會大招的章更大、留更久
   function gridStamp(label, learned) {
     const box = $("#bodyGrid").getBoundingClientRect();
     const [x, y] = frameLocal(box.left + box.width / 2, box.top + box.height * (learned ? .45 : .5));
@@ -298,7 +283,6 @@
     frame.append(stamp);
     setTimeout(() => stamp.remove(), learned ? 2600 : 1500);
   }
-  // 某個數字變了：它自己跳一下，旁邊飄出變化量
   function popNumber(element, label, kind) {
     if (!element) return;
     const box = element.getBoundingClientRect();
@@ -309,7 +293,6 @@
     element.classList.add("num-pop");
   }
 
-  // 提示框跟著那張牌：放在牌的右邊，右邊放不下就放左邊
   function placeDetail(anchor) {
     const panel = $(".ux-detail");
     if (!panel || !anchor) return;
@@ -321,7 +304,6 @@
     panel.style.top = `${top - room.top}px`;
   }
 
-  // 落點框跟著英雄現在的身材與位置走：只在拿著牌的時候，每一格畫面照骨架重排一次
   function layoutDropZones() {
     requestAnimationFrame(layoutDropZones);
     const targeting = refs.hero3DTargets.classList.contains("targeting");
@@ -355,7 +337,6 @@
       if (!box) continue;
       const left = clamp(box[0], 0, W - 20), right = clamp(box[0] + box[2], 20, W);
       const next = [left, box[1], right - left, box[3]].map(Math.round);
-      // 英雄站著會呼吸晃動：差不到幾個像素就不動，框才不會跟著抖（也才點得準）
       const last = zone.zoneBox;
       if (last && last.width === W && next.every((value, index) => Math.abs(value - last.box[index]) < Math.max(4, H * .012))) continue;
       zone.zoneBox = { box: next, width: W };
@@ -374,7 +355,6 @@
     battleViewport.id = "battle3DViewport";
     battleViewport.className = "battle-arena-3d";
     $(".battlefield").append(battleViewport);
-    // 落點：蓋在 3D 英雄身上的區塊（雙手左右各一塊），拿著牌的時候才出現。整個區塊都能放，不用瞄準小按鈕
     for (const [partId, place] of DROP_ZONES) {
       const button = document.createElement("button");
       button.type = "button";
@@ -442,13 +422,10 @@
     previewBox.addEventListener("pointerdown", event => { previewDownAt = [event.clientX, event.clientY]; });
     previewBox.addEventListener("click", event => {
       if (!state.selectedCardId || event.target.closest(".drop-zone, .hero-3d-toolbar, #bodyGrid")) return;
-      // 轉動英雄（按住拖）放開時也會有 click，位移超過幾個像素就不算點
       if (previewDownAt && Math.hypot(event.clientX - previewDownAt[0], event.clientY - previewDownAt[1]) > 6) return;
       const zone = nearestValidZone(event.clientX, event.clientY, CARD_BY_ID[state.selectedCardId]);
       if (zone) void chooseTarget(zone.dataset.part, zone);
     });
-    // Esc 平常是開選單；手上選著牌的時候先取消選牌，不開選單（所以搶在最前面攔下來）
-    // 身體格子：滾輪或 R 換積木方向；先選牌再點格子也能出牌
     window.addEventListener("wheel", event => { if (gridAim && turnGridAim()) event.preventDefault(); }, { passive: false });
     window.addEventListener("keydown", event => { if (event.key === "r" || event.key === "R") turnGridAim(); });
     $("#bodyGrid").addEventListener("pointermove", event => {
@@ -459,10 +436,8 @@
     $("#bodyGrid").addEventListener("click", event => {
       const card = CARD_BY_ID[state.selectedCardId];
       if (!card || state.busy) return;
-      // 格子自己處理完就攔下：重畫後被點的那一格已經不在畫面上，外層會認不出這是點在格子上
       event.stopPropagation();
       if (event.target.closest(".grid-turn")) { turnGridAim(); return; }
-      // 手指沒有滾輪：第一下先看積木會落在哪（可以按「換方向」），再點一次亮起來的格子才放下
       gridTouch = event.pointerType === "touch" || event.pointerType === "pen";
       if (gridTouch) {
         const cell = gridCellAt(event.clientX, event.clientY);
@@ -584,7 +559,6 @@
     }
   }
 
-  // 這一輪的紀錄：每一筆是一句話（第幾天做了什麼），給「紀錄與解鎖」畫面看；跟著存檔走
   function addLog(text) {
     state.log = [...(state.log ?? []), `第 ${state.run?.act ?? 1} 幕｜${text}`.slice(0, 190)].slice(-400);
   }
@@ -662,7 +636,6 @@
     return result;
   }
 
-  // 抽一張：牌庫空了會把用過的牌洗回來（規則檔做），手牌滿了就不抽
   function drawCard() {
     if (state.hand.length >= MAX_HAND) return { full: true };
     return rules.drawCards(state, 1) ? { drawn: state.hand.at(-1) } : { empty: true };
@@ -760,7 +733,6 @@
     const hairBefore = rules.getHairStyle(state.parts);
     const powerIdsBefore = rules.getPowers(state.parts).map(power => power.id);
     const archetypeBefore = rules.getArchetype(state.parts)?.id ?? null;
-    // 能量、套餐盤、課表進度、撐住、精神、身體變化都在規則檔結算（閉關研究那天牌的效果換算成頭腦）
     const trayBefore = state.combo.slice();
     const masteryBefore = state.mastery?.[partId] || 0;
     const outcome = rules.playTrainingCard(state, card, partId, cells);
@@ -937,7 +909,6 @@
     return { ...intent, targetName: PARTS[intent.partId].name };
   }
 
-  // 出一張牌之後，數字從各自的位置飄出來
   function showOutcome(outcome) {
     if (outcome.progress) popNumber($("#courseText"), `課表 +${outcome.progress}`, outcome.fit === "like" || outcome.completes ? "element" : "");
     if (outcome.brace) popNumber($("#braceBadge"), `撐住 +${outcome.brace}`, "heal");
@@ -952,8 +923,6 @@
   }
 
   const toneOf = group => rules.GROUP_KIT[group]?.tone ?? "red";
-  // 套餐盤：三格照順序填，配菜另外記；下一道該上什麼會亮起來
-  // ── 身體格子：牌是積木。gridAim＝游標現在指的那個放法（options 是蓋到那一格的所有放法，滾輪或 R 換下一個）──
   let gridAim = null, gridNews = "";
   const GRID_TAGS = { head: [0, 0, 2], arms: [1, 0, 2], core: [1, 4, 2], butt: [5, 5, 1], legs: [6, 5, 1] };
   const GRID_SHORT = { head: "頭", arms: "手", core: "身", butt: "臀", legs: "腳" };
@@ -996,7 +965,6 @@
     const valid = card && open && !getCardLockReason(card) ? getValidTargets(card) : [];
     const owner = new Map();
     grid.forEach((piece, index) => piece.cells.forEach(([row, col]) => owner.set(key(row, col), index)));
-    // 亮起來的只有「這塊積木真的蓋得到」的格子
     const reach = new Set(valid.flatMap(partId => rules.gridPlacements(card, partId, grid)).flat().map(([row, col]) => key(row, col)));
     const aimCells = gridAim && card && gridAim.cardId === card.id ? gridAim.options[gridAim.index] : [];
     const aim = new Set(aimCells.map(([row, col]) => key(row, col)));
@@ -1032,7 +1000,6 @@
     host.innerHTML = html;
     host.classList.toggle("targeting", valid.length > 0);
   }
-  // 積木的小圖示（牌面左下角）
   function shapeIcon(card) {
     const cells = rules.cardShape(card), rows = Math.max(...cells.map(cell => cell[0])) + 1, cols = Math.max(...cells.map(cell => cell[1])) + 1;
     return `<svg class="kc-shape" viewBox="0 0 ${cols * 10} ${rows * 10}" width="${cols * 10}" height="${rows * 10}" aria-label="佔 ${cells.length} 格">`
@@ -1181,7 +1148,6 @@
     $("#machineStory").textContent = machine.story;
     const art = $("#machineArt"), artSrc = `assets/machines/${machine.id}.webp`;
     if (art.dataset.src !== artSrc) {
-      // 畫像讀不到就退回純文字面板
       art.dataset.src = artSrc;
       art.onload = () => $("#machinePanel").classList.remove("no-art");
       art.onerror = () => $("#machinePanel").classList.add("no-art");
@@ -1198,7 +1164,6 @@
     $("#machineNext").textContent = "";
     $("#machineNext").classList.remove("big", "done");
     if (state.trainingResolved) {
-      // 練完（或精神歸零）之後機器停下來，不再顯示會扣多少
       $("#machineMove").textContent = state.trainingOutcome === "failure" ? "精神歸零" : "練完了";
       $("#incomingNumber").textContent = state.trainingOutcome === "failure" ? "失敗" : "完成";
       $("#incomingDetail").textContent = "";
@@ -1223,11 +1188,14 @@
 
   function renderHand() {
     const handCount = state.hand.length;
-    const handWidth = 51;
+    const handWidth = 58;
     const overlap = handCount <= 5
       ? -.36
       : Math.max(-6.8, (handWidth - 11.2 * handCount) / Math.max(1, handCount - 1));
     refs.hand.style.setProperty("--hand-overlap", `${overlap}cqw`);
+    refs.hand.classList.toggle("crowded", handCount > 5);   // 牌多到要疊起來時，字靠左，才不會被右邊那張蓋住
+    refs.hand.classList.toggle("packed", handCount > 7);    // 八張以上露出來的更窄：只留數字，牌名過長就收尾；滑鼠移上去整張會浮到最上面
+    refs.hand.style.setProperty("--hand-strip", `${11.2 + overlap}cqw`);
     refs.hand.innerHTML = state.hand.map((cardId, index) => {
       const card = CARD_BY_ID[cardId];
       const lockReason = getCardLockReason(card);
@@ -1236,7 +1204,7 @@
       const roleMark = { 前菜: "1", 主菜: "2", 收尾: "3", 配菜: "＋" }[card.recipeRole] ?? "";
       const swing = view.order === "wrong" || view.fit === "hate" ? "down" : view.completes || view.fit === "like" || view.multiplier > 1 ? "up" : "";
       const wipes = view.order === "restart" && state.combo.length > 1;
-      const kitLine = [wipes ? "會清掉排到一半的套餐" : "", view.brace ? `撐住 ${view.brace}` : "", view.heal ? `精神 +${view.heal}` : "", view.hit ? `多扣 ${view.hit}` : ""].filter(Boolean).join("・");
+      const kitLine = [wipes ? "會打斷套餐" : "", view.brace ? `撐住 ${view.brace}` : "", view.heal ? `精神 +${view.heal}` : "", view.hit ? `多扣 ${view.hit}` : ""].filter(Boolean).join("・");
       const centerOffset = index - (handCount - 1) / 2;
       const fanRotate = centerOffset * (handCount <= 5 ? 1.6 : 1.1);
       const fanY = Math.abs(centerOffset) * .14;
@@ -1261,13 +1229,12 @@
           ${roleMark ? `<span class="kc-role" aria-hidden="true" title="套餐的第 ${roleMark} 道：${card.recipeRole}"><b>${roleMark}</b></span>` : ""}
           ${rules.rarityOf(card) === "rare" ? '<span class="kc-ult">大招</span>' : ""}
           <span class="kc-title"><h3>${card.name}</h3></span>
-          <div class="kc-plan"><b class="${swing}">${card.status ? "打不出去" : `課表 +${view.progress}`}</b>${kitLine ? `<span>${kitLine}</span>` : ""}</div>
+          <div class="kc-plan"><b class="${swing}">${card.status ? "打不出去" : `<i class="kc-word">課表 </i>+${view.progress}`}</b>${kitLine ? `<span>${kitLine}</span>` : ""}</div>
           ${lockReason ? `<span class="card-lock-reason">${lockReason}</span>` : ""}
         </button>
       `;
     }).join("");
 
-    // 畫面常常連續重畫兩三次，所以記下每張新牌「什麼時候開始飛」，重畫時接著原本的進度飛，不會重頭或被切掉
     const now = performance.now(), seen = new Map(), keys = new Set();
     let fresh = 0;
     $$(".menu-card", refs.hand).forEach(button => {
@@ -1294,7 +1261,6 @@
       });
       button.addEventListener("mouseenter", () => previewCard(button.dataset.cardId));
       button.addEventListener("mouseleave", () => clearPreview(button.dataset.cardId));
-      // 只留一條拖曳路徑（pointer）；瀏覽器原生拖曳一律擋掉，不然會搶走 pointer 事件、只剩瀏覽器自己的殘影
       button.addEventListener("dragstart", event => event.preventDefault());
       button.addEventListener("pointerdown", event => beginPointerCardDrag(event, button));
       button.addEventListener("pointermove", event => movePointerCardDrag(event, button));
@@ -1303,7 +1269,6 @@
     });
   }
 
-  // 卡面只放最重要的兩個效果（屬性優先，再來是加成）；扣分、負荷、訓練量、風險、喊話都收到左邊的說明欄
   function faceTags(card) {
     const good = card.tags.filter(tag => tag.kind !== "bad");
     return [...good.filter(tag => tag.kind === "element"), ...good.filter(tag => tag.kind !== "element")].slice(0, 2);
@@ -1345,7 +1310,6 @@
       button.classList.add("dragging");
       refs.trainingHero.classList.add("drag-target-active");
       const card = CARD_BY_ID[drag.cardId];
-      // 拖的就是那張牌本身（縮小一點跟著游標），不是一塊文字
       const box = button.getBoundingClientRect();
       const ghost = button.cloneNode(true);
       ghost.removeAttribute("data-card-id");
@@ -1382,27 +1346,22 @@
     drag.ghost.style.left = `${x - drag.origin.x}px`;
     drag.ghost.style.top = `${y - drag.origin.y}px`;
     drag.at = { x, y };
-    // 游標在英雄那一格時，最近的可用部位先亮起來：放手就是給它
     const onGrid = aimGridAt(event.clientX, event.clientY, CARD_BY_ID[drag.cardId]);
-    // 游標在格子範圍裡：只認格子，不會自動改放到英雄身上的部位
     const overGrid = Boolean(gridCellAt(event.clientX, event.clientY));
     const near = onGrid || overGrid ? null : nearestValidZone(event.clientX, event.clientY, CARD_BY_ID[drag.cardId]);
     $$(".drop-zone", refs.hero3DTargets).forEach(zone => zone.classList.toggle("drop-hover", zone === near));
     if (aiming && onGrid) hideAimArrow();
     else if (aiming) drawAimArrow(x, y - drag.height * .46, event.clientX, event.clientY, near);
     else hideAimArrow();
-    // 瞄準的時候把說明框收起來，不擋英雄和提示
     $(".ux-detail").classList.toggle("aim-hide", aiming);
     if (!aiming) placeDetail(drag.ghost);
   }
 
-  // 放手的位置對應到哪個部位：直接壓在可用區塊上就用它；否則只要在英雄檢視區裡，就給最近的可用部位
   function nearestValidZone(x, y, card) {
     if (!card) return null;
     const valid = getValidTargets(card);
     const zones = $$(".drop-zone", refs.hero3DTargets).filter(zone => valid.includes(zone.dataset.part));
     if (!zones.length) return null;
-    // 只認英雄那一格：放回手牌區、放到兩邊欄位都算「不出了」
     const area = $("#hero3DViewport").getBoundingClientRect();
     if (x < area.left || x > area.right || y < area.top || y > area.bottom) return null;
     const inside = zones.find(zone => { const box = zone.getBoundingClientRect(); return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom; });
@@ -1524,7 +1483,6 @@
   }
 
   function updateSelectionPanel() {
-    // 說明欄：滑過、選起來、拖著的那張牌都會顯示完整內容；卡面上只留兩個重點
     const cardId = state.selectedCardId || state.draggingCardId || state.previewCardId;
     const card = cardId ? CARD_BY_ID[cardId] : null;
     refs.cancelSelectionButton.hidden = !state.selectedCardId;
@@ -1558,7 +1516,6 @@
     updateHint();
   }
 
-  // 下一步提示：一次只講一件事
   function updateHint() {
     const hint = $("#uxHint");
     if (!hint) return;
@@ -1576,7 +1533,6 @@
       : "繼續出牌，或按「結束回合」";
     hint.textContent = text;
     hint.classList.toggle("act", Boolean(card) || state.trainingResolved || !playable);
-    // 該按哪顆按鈕，那顆就跳、旁邊出一個指過去的箭頭
     const myTurn = state.turnState === "player" && !state.pendingEvent && !state.busy;
     refs.endTurnButton.classList.toggle("nudge", myTurn && !state.trainingResolved && !playable);
     refs.startBattleButton.classList.toggle("nudge", state.trainingResolved);
@@ -1625,7 +1581,6 @@
         return `<span>${PARTS[item.partId].name.toUpperCase()}　${sizeLabel}${effectLabel}</span>`;
       })
       .join("");
-    // 成長提示：離成立最近的髮型與超能各一個，附進度條，玩家才知道往哪養會長出什麼
     let hintBox = $("#growthHints");
     if (!hintBox) {
       hintBox = document.createElement("div");
@@ -1650,7 +1605,6 @@
   }
 
   function getHeroProfile() {
-    // 特殊原型（天才裝甲、岩石之軀…）放在名字最前面：頂部名牌、戰鬥血條、畢業名人堂都看得到
     const profile = rules.getHeroProfile(state.parts);
     const archetype = rules.getArchetype(state.parts);
     return archetype ? { ...profile, name: `${archetype.name}‧${profile.name}` } : profile;
@@ -1758,7 +1712,6 @@
       tick: 0,
       hero: heroStats,
       enemy: enemyStats,
-      // 精神剩愈多，實戰開場血愈滿（最少五成五）
       heroHp: Math.round(heroStats.maxHp * clamp(.55 + .45 * state.morale / state.maxMorale, .55, 1)),
       enemyHp: enemyStats.maxHp,
       heroGauge: 0,
@@ -1775,7 +1728,6 @@
     battleHits = [];
     shownHp = null;
     refs.battleScreen.classList.remove("quiet");
-    // 開場各講一句就收起來，打起來之後畫面只留招式名牌和飄出來的數字
     setTimeout(() => { if (token === state.battleToken && !state.battle?.finished) refs.battleScreen.classList.add("quiet"); }, 2400);
     refs.heroBattleSpeech.textContent = state.morale < state.maxMorale * .4 ? "我還站得住……大概吧！" : "交給我吧，助手！";
     refs.enemyBattleSpeech.textContent = enemyStats.intro;
@@ -1790,7 +1742,6 @@
     runBattle(token);
   }
 
-  // 怪人跟英雄用同一套身體系統，越後面的天數部位越誇張
   function enemyAppearance(day) {
     const seed = n => { const x = Math.sin(day * 12.9898 + n * 78.233) * 43758.5453; return x - Math.floor(x); };
     const grow = 0.5 + day * 0.28;
@@ -1846,12 +1797,10 @@
     const totalLength = all.reduce((sum, part) => sum + part.length, 0);
     const totalElasticity = all.reduce((sum, part) => sum + part.elasticity, 0);
     const totalStrain = all.reduce((sum, part) => sum + part.strain, 0);
-    // 吃出來的肚子＝血厚但跑不動；練出來的肌肉＝打得痛
     const physique = rules.getPowerPhysique(state.parts);
     const diet = rules.getDiet(state.parts);
     const perks = meta?.perks() ?? { hp: 0, power: 0 };
     const maxHp = Math.round(72 + profile.totalGuard * 3 + totalSize * 4 + diet.fat * 5 + perks.hp + (physique.archetype === "rock_body" ? 40 : 0));
-    // 戰衣定型後的路線加成：美漫重裝打得更重，學院機動出手更快
     const styled = physique.tier >= 2;
     const power = 8 + profile.totalPower * 1.4 + totalSize * .8 + physique.muscle * 4 + perks.power
       + (styled && physique.route === "comic" ? 3 + physique.tier : 0)
@@ -1911,7 +1860,6 @@
         attacks: ["績效面談", "週末召集", "責任制重拳"]
       }
     ];
-    // 十天十個不同的怪人：數值仍照上面三種體質輪替，名字、台詞、招式每天不同
     const cast = [
       ["加班怪人", "今天也要你加班！", ["公事包衝撞", "臭咖啡潑灑", "臨時會議"]],
       ["表單吞噬獸", "請先填完三百頁申請書！", ["表格纏繞", "紅字退件", "無限複製"]],
@@ -1928,12 +1876,10 @@
     const base = { ...roster[(day - 1) % roster.length], name: cast[0], intro: cast[1], attacks: cast[2], trait };
     if (trait.quirk === "thick") base.maxHp = Math.round(base.maxHp * 1.2);
     const tier = Math.floor((day - 1) / roster.length);
-    // 每畢業一輪，怪人整體變強一點，讓事務所等級的加成有對手
     const loop = meta?.difficulty(state.runNumber) ?? 1;
     return {
       ...base,
       name: base.name,
-      // 2026-12-01 加了超能招式與弱點加成後，機器人打法連兩輪十戰全勝，所以血 1.5→1.8、攻擊 1.45→1.6
       maxHp: Math.round(base.maxHp * 1.8 * Math.pow(1.33, day - 1) * loop),
       power: base.power * 1.6 * Math.pow(1.28, day - 1) * loop,
       speed: base.speed + tier * .5,
@@ -1961,14 +1907,11 @@
   function stepBattle() {
     const battle = state.battle;
     battle.tick += 1;
-    // 速度決定「誰出手比較多」，不決定節拍快慢：兩邊每拍合計 12 點行動值，慢的一方至少拿 25%
     const share = clamp(battle.hero.speed / (battle.hero.speed + battle.enemy.speed), .25, .75);
     battle.heroGauge += 12 * share;
     battle.enemyGauge += 12 * (1 - share);
     refs.battleTimer.textContent = formatTime(Math.floor(battle.tick * .52));
 
-    // Resolve every earned action so a fast hero cannot starve the enemy's turn.
-    // 一拍只出一招，讓每一下出拳都看得到；速度快的一方會連續拿到出手權
     if ((battle.heroGauge >= 10 || battle.enemyGauge >= 10) && battle.heroHp > 0 && battle.enemyHp > 0) {
       if (battle.heroGauge >= 10 && (battle.enemyGauge < 10 || battle.heroGauge >= battle.enemyGauge)) {
         battle.heroGauge -= 10;
@@ -1991,11 +1934,9 @@
     battle.actionIndex += 1;
 
     let damage = ability.damage + battle.hero.power * .32 - battle.enemy.guard;
-    // 頭腦：看穿對手的破綻，暴擊率跟著上去（天才路線放棄練身體，要有回報）
     const brain = rules.brainOf(state.parts);
     const critical = Math.random() < clamp((battle.hero.speed - 6) * .018 + brain * .004, .05, .4);
     if (critical) damage *= 1.55;
-    // 超能招式：每第三次出手換成超能的專屬招，傷害更高並帶一個各自的效果
     const archetypeId = rules.getArchetype(state.parts)?.id;
     const heroPowers = [...(archetypeId ? [{ id: archetypeId }] : []), ...rules.getPowers(state.parts)];
     const special = heroPowers.length && battle.actionIndex % 3 === 0
@@ -2006,14 +1947,12 @@
       if (special.shield) battle.heroShield = Math.max(battle.heroShield, Math.round(special.shield + state.parts.core.guard * .5));
       ability = { ...ability, name: special.name, partId: special.partId };
     }
-    // 大招：養成時把某個部位練滿三次學會的。每第四次出手放一次，輪流放，傷害大、整條橫幅演出
     const ultimates = battle.hero.abilities.filter(item => item.ultimate);
     const ultimate = !special && ultimates.length && battle.actionIndex % 4 === 3 ? ultimates[Math.floor(battle.actionIndex / 4) % ultimates.length] : null;
     if (ultimate) {
       ability = { ...ultimate, name: `大招・${ultimate.name}` };
       damage = (ultimate.damage + battle.hero.power * .32 - battle.enemy.guard) * 1.9 * (critical ? 1.55 : 1);
     }
-    // 打中怪人的弱點部位
     const weakHit = battle.enemy.trait?.weak === ability.partId;
     if (weakHit) damage *= 1.4;
     damage = Math.max(2, Math.round(damage));
@@ -2041,7 +1980,6 @@
     const attackName = battle.enemy.attacks[battle.tick % battle.enemy.attacks.length];
     const dodgeChance = clamp((battle.hero.speed - 7) * .014, 0, .24);
     const dodged = Math.random() < dodgeChance;
-    // 怪人的特殊機制：血量過半後變兇；會補血的每四拍回 5%
     const quirk = battle.enemy.trait?.quirk;
     const enraged = quirk === "enrage" && battle.enemyHp < battle.enemy.maxHp * .5;
     if (quirk === "regen" && battle.tick % 4 === 0) {
@@ -2094,7 +2032,6 @@
     setTimeout(() => element.classList.remove(className), 460);
   }
 
-  // ── 戰鬥的畫面回饋：數字等出招碰到的那一格才飄出來，血條同一格才掉 ──
   function battleFloat(who, label, kind) {
     const view = $("#battle3DViewport")?.getBoundingClientRect();
     const point = battlePreview?.screenPoint?.(who);
@@ -2107,7 +2044,6 @@
     const battle = state.battle;
     Object.assign(hit, { heroHp: battle.heroHp, enemyHp: battle.enemyHp });
     battleHits.push(hit);
-    // 沒有 3D 場景，或分頁被蓋住動畫停了：不等命中通知，直接顯示
     if (!battlePreview?.onImpact) landBattleHit(hit);
     else setTimeout(() => { if (battleHits.includes(hit)) landBattleHit(hit); }, 420);
   }
@@ -2146,7 +2082,6 @@
   function updateBattleHud() {
     const battle = state.battle;
     if (!battle) return;
-    // 還有招式在半路上：血條先停在上一次命中的數字，碰到的那一格才掉
     if (!battleHits.length || battle.finished) shownHp = null;
     const heroHp = shownHp?.hero ?? battle.heroHp, enemyHp = shownHp?.enemy ?? battle.enemyHp;
     refs.heroHpText.textContent = `${Math.ceil(heroHp)} / ${battle.hero.maxHp}`;
@@ -2219,7 +2154,6 @@
     updateAll();
   }
 
-  // ══ 爬塔：地圖、獎勵、休息站、福利社、事件、結算（規則都在 rules，這裡只管畫面和按鈕） ══
   const NODE_INFO = {
     fight: ["練", "訓練機器", "打贏拿贊助金，挑一張新牌"],
     elite: ["強", "強敵機器", "出招比較痛，還會塞痠痛牌；打贏多拿一件道具"],
@@ -2230,14 +2164,36 @@
     boss: ["王", "魔王機器", "這一幕的最後一台；練完還有一場實戰"],
   };
   const ACT_NAMES = ["新人訓練營", "進階特訓中心", "畢業總驗收"];
-  let deckMode = null, runTip = "", armedPotion = -1;
+  const LEGEND = [["red", "紅色：要打", ["fight", "elite", "boss"]], ["blue", "藍色：休息", ["rest"]], ["white", "白色：拿東西", ["shop", "chest", "event"]]];
+  let deckMode = null, runTip = "", armedPotion = -1, mapTravel = null;
 
-  // 魔王之後不走實戰直接結算時用不到；一般機器、強敵練完走這裡
+  function travelTo(id) {
+    const map = $("#runView .run-map");
+    const from = map?.querySelector(".map-node.here, .map-you.start"), to = map?.querySelector(`.map-node.open[data-id="${id}"]`);
+    if (!map || !from || !to || matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+    if (map.querySelector(".map-runner")) return true;
+    const runner = document.createElement("i");
+    runner.className = "map-runner";
+    runner.style.left = from.style.left;
+    runner.style.top = from.style.top;
+    map.append(runner);
+    map.classList.add("moving");
+    to.classList.add("going");
+    void runner.offsetWidth;
+    runner.style.left = to.style.left;
+    runner.style.top = to.style.top;
+    setTimeout(() => {
+      mapTravel = id;
+      const target = $(`#runView .map-node[data-id="${id}"]`);
+      if (target) target.click(); else mapTravel = null;
+    }, 480);
+    return true;
+  }
+
   function afterFight() {
     if (state.busy || state.phase !== "training" || !state.trainingResolved) return;
     if (state.trainingOutcome === "failure") { endRun(false); return; }
     const boss = state.foe?.kind === "boss";
-    // 魔王練完按了出戰、實戰打到一半關掉再開：獎勵已經開過了，不重算
     if (state.run.screen !== "reward") {
       addLog(`練完「${rules.machineOf(state).name}」，精神剩 ${state.morale}`);
       rules.winFight(state);
@@ -2250,7 +2206,6 @@
     updateAll();
   }
 
-  // 這一輪的評分（滿分 10）：三台魔王各 1、三場實戰各 2、打過強敵 1
   const runScore = () => Math.min(10, (state.run.bosses || 0) + state.wins * 2 + (state.run.elites ? 1 : 0));
 
   function endRun(cleared) {
@@ -2260,7 +2215,6 @@
     state.phase = "map";
     state.selectedCardId = null;
     addLog(cleared ? `通關！評分 ${score} / 10` : `精神歸零，停在第 ${run.act} 幕。評分 ${score} / 10`);
-    // 通關、或至少打進第二幕的英雄才登錄名人堂
     if (run.graduated) meta?.graduate({ name: getHeroProfile().name, wins: score, losses: 10 - score,
       runNumber: state.runNumber, appearance: getHeroAppearance(state.parts), parts: state.parts });
     meta?.sfx(cleared ? "win" : "lose");
@@ -2274,15 +2228,14 @@
     const line = [brace ? `撐住 ${brace}` : "", kit.heal ? `精神 +${kit.heal}` : "", kit.hit ? `多扣 ${kit.hit}` : "",
       card.spiritShout ? card.spiritShout.text.replace("精神喊話：", "") : ""].filter(Boolean).join("・");
     const where = card.status ? "這場打完就消失" : `${card.targets.length === ALL_PARTS.length ? "任意部位" : targetLabel(card.targets)}`;
-    return `<button type="button" class="run-card tone-${kit.tone || "red"} rarity-${rarity} ${card.plus ? "plus" : ""}" data-act="${act}" data-id="${id}" data-index="${index}" ${disabled ? "disabled" : ""}>
+    const more = `${card.group}${card.recipeRole ? `・${card.recipeRole}` : ""}｜${where}`;
+    return `<button type="button" class="run-card tone-${kit.tone || "red"} rarity-${rarity} ${card.plus ? "plus" : ""}" data-act="${act}" data-id="${id}" data-index="${index}" title="${more}" ${disabled ? "disabled" : ""}>
       <span class="rc-cost">${card.cost}</span>
       <span class="rc-art">${card.status ? "" : `<img src="assets/cards/${rules.baseId(id)}.webp" alt="" draggable="false" onerror="this.remove()">`}</span>
       ${rarity === "rare" ? '<em class="rc-ult">大招</em>' : ""}
       <strong>${card.name}</strong>
-      <small>${card.group}${card.recipeRole ? `・${card.recipeRole}` : ""}</small>
       <b>${card.status ? "打不出去" : `課表 +${progress}`}</b>
       <i>${line}</i>
-      <u>${where}</u>
       ${price === null ? "" : `<span class="rc-price">${price}</span>`}
     </button>`;
   }
@@ -2291,37 +2244,49 @@
     const open = new Set(rules.openNodes(run)), visited = new Set(run.visited), rows = rules.RUN.ROWS, cols = rules.RUN.COLS;
     const spot = node => {
       const seed = [...node.id].reduce((total, letter) => total + letter.charCodeAt(0) * 7, 0);
-      const x = node.type === "boss" ? 50 : 12 + node.col * (76 / (cols - 1)) + (seed % 7) - 3;
+      const x = node.type === "boss" ? 53 : 16 + node.col * (61 / (cols - 1)) + (seed % 5) - 2;
       const y = node.type === "boss" ? 9 : 85 - node.row * (64 / (rows - 1)) + (seed % 3) - 1;
       return [x, y];
     };
-    const START = [50, 96];
+    const START = [53, 96];
+    const rowOf = node => node.type === "boss" ? rows : node.row;
+    const hereRow = run.at ? rowOf(rules.nodeOf(run, run.at)) : -1;
+    const nextRow = open.size ? rowOf(rules.nodeOf(run, [...open][0])) : -1;
+    const floors = Array.from({ length: rows + 1 }, (_, row) => {
+      const y = row === rows ? 9 : 85 - row * (64 / (rows - 1));
+      const cls = row === hereRow ? "here" : row === nextRow ? "next" : row < hereRow ? "done" : "";
+      const name = row === rows ? "終點" : `第 ${row + 1} 站`;
+      const text = row === hereRow ? "你在這" : row === nextRow ? "下一站" : row === rows ? "終點" : "";
+      return `<div class="map-floor ${cls} ${row === rows ? "top" : ""}" style="top:${y}%;--i:${row}" title="${name}">${text ? `<span>${text}</span>` : ""}</div>`;
+    }).join("");
+    const reach = new Set(open);
+    for (const id of reach) for (const nextId of rules.nodeOf(run, id).next) reach.add(nextId);
     const lines = run.map.nodes.flatMap(node => node.next.map(nextId => {
       const target = rules.nodeOf(run, nextId), [x1, y1] = spot(node), [x2, y2] = spot(target);
       const walked = visited.has(node.id) && visited.has(nextId), ahead = node.id === run.at && open.has(nextId);
-      return `<line class="${walked ? "walked" : ahead ? "ahead" : ""}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"></line>`;
+      const live = reach.has(node.id) && reach.has(nextId);
+      return `<line class="${walked ? "walked" : ahead ? "ahead" : live ? "" : "off"}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"></line>`;
     })).concat(run.at ? [] : [...open].map(id => {
       const [x2, y2] = spot(rules.nodeOf(run, id));
       return `<line class="ahead" x1="${START[0]}" y1="${START[1]}" x2="${x2}" y2="${y2}"></line>`;
     })).join("");
     const nodes = run.map.nodes.map(node => {
       const [x, y] = spot(node), info = NODE_INFO[node.type], isOpen = open.has(node.id);
-      const cls = [node.type, isOpen ? "open" : "", visited.has(node.id) ? "done" : "", node.id === run.at ? "here" : ""].join(" ");
+      const cls = [node.type, isOpen ? "open" : "", visited.has(node.id) ? "done" : "", node.id === run.at ? "here" : "", reach.has(node.id) || visited.has(node.id) ? "" : "off"].join(" ");
       return `<button type="button" class="map-node ${cls}" style="left:${x}%;top:${y}%" data-act="node" data-id="${node.id}" data-type="${node.type}"
         ${isOpen ? "" : 'aria-disabled="true" tabindex="-1"'} aria-label="${info[1]}：${info[2]}"><b>${info[0]}</b></button>`
-        + (isOpen || node.type === "boss" ? `<span class="node-name ${isOpen ? "open" : ""} ${node.type}" style="left:${x}%;top:${y}%">${info[1]}</span>` : "");
+        + (isOpen || node.type === "boss" ? `<span class="node-name ${isOpen ? "open" : ""} ${node.type} " style="left:${x}%;top:${y}%">${info[1]}</span>` : "");
     }).join("");
-    const [youX, youY] = run.at ? spot(rules.nodeOf(run, run.at)) : START;
-    const you = `<span class="map-you ${run.at ? "" : "start"}" style="left:${youX}%;top:${youY}%">你在這</span>`;
+    const you = run.at ? "" : `<span class="map-you start" style="left:${START[0]}%;top:${START[1]}%">起點・你在這</span>`;
+    const ladder = ACT_NAMES.map((name, index) => `<li class="${index + 1 === run.act ? "cur" : index + 1 < run.act ? "done" : ""}"><b>${index + 1}</b><span>${name}</span></li>`).reverse().join("");
     const station = run.visited.length;
     return `<div class="run-map-side">
-        <small>第 ${run.act} 幕 / ${rules.RUN.ACTS}</small>
-        <h2>${ACT_NAMES[run.act - 1]}</h2>
-        <p class="map-progress">走了 <b>${station}</b> 站，共 ${rows + 1} 站</p>
+        <small>訓練路線</small>
+        <ol class="act-ladder">${ladder}</ol>
         <p class="map-tip" id="mapTip" data-default="${station ? "點發亮的站，繼續往上走。" : "點下面發亮的站，開始第一站。"}">${station ? "點發亮的站，繼續往上走。" : "點下面發亮的站，開始第一站。"}</p>
-        <ul class="map-legend">${Object.entries(NODE_INFO).map(([type, info]) => `<li data-type="${type}"><b class="map-node ${type}">${info[0]}</b><strong>${info[1]}</strong></li>`).join("")}</ul>
+        <ul class="map-legend">${LEGEND.map(([tone, word, types]) => `<li class="${tone}"><strong>${word}</strong><span>${types.map(type => `<b class="map-node ${type}" data-type="${type}" title="${NODE_INFO[type][1]}：${NODE_INFO[type][2]}"><b>${NODE_INFO[type][0]}</b></b>`).join("")}</span></li>`).join("")}</ul>
       </div>
-      <div class="run-map"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>${nodes}${you}</div>`;
+      <div class="run-map">${floors}<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>${nodes}${you}</div>`;
   }
 
   function rewardMarkup(run) {
@@ -2334,21 +2299,35 @@
     ].join("");
     const boss = reward.bossRelics?.length ? `<div class="pick-row"><h3>魔王道具：三件挑一件</h3><div class="loot-list">${reward.bossRelics.map(id =>
       `<button type="button" class="loot relic boss" data-act="take-boss" data-id="${id}"><b>${rules.RELICS[id].name}</b><span>${rules.RELICS[id].text}</span></button>`).join("")}</div></div>` : "";
-    const cards = reward.cardTaken ? "" : `<div class="pick-row"><h3>挑一張加進牌組${reward.kind === "boss" ? "（都是大招）" : ""}</h3>
-      <div class="card-row">${reward.cards.map(id => runCard(id, { act: "take-card" })).join("")}</div>
-      <button type="button" class="run-skip" data-act="skip-card">都不要</button></div>`;
-    const waiting = !reward.cardTaken || reward.bossRelics?.length;
-    return `<div class="run-panel reward"><header><small>獎勵</small><h2>${title}</h2></header>
-      <div class="loot-list">${loot}</div>${boss}${cards}
-      <button type="button" class="run-go" data-act="leave-reward">${waiting ? "不拿了，繼續" : "繼續"}</button></div>`;
+    const cards = reward.cardTaken ? "" : `<div class="pick-row"><div class="pick-head"><h3>挑一張加進牌組${reward.kind === "boss" ? "（都是大招）" : ""}</h3>
+      <button type="button" class="run-skip" data-act="skip-card">都不要</button></div>
+      <div class="card-row">${reward.cards.map(id => runCard(id, { act: "take-card" })).join("")}</div></div>`;
+    const guide = !reward.goldTaken ? ["點一下，收下贊助金", "gold"]
+      : reward.relic && !reward.relicTaken ? ["點一下，收下道具", "relic"]
+      : reward.potion && !reward.potionTaken && !full ? ["點一下，收下飲料", "potion"]
+      : reward.bossRelics?.length ? ["魔王道具：三件只能拿一件", "boss"]
+      : !reward.cardTaken ? ["挑一張牌加進牌組", "card"]
+      : ["都入帳了，按右下的「繼續」回到訓練路線", "go"];
+    const step = ["gold", "relic", "potion"].includes(guide[1]) ? "loot" : guide[1];
+    const got = [
+      reward.goldTaken ? `<li class="gold"><b>贊助金 +${reward.gold}</b></li>` : "",
+      reward.relic && reward.relicTaken ? `<li class="relic"><b>道具：${rules.RELICS[reward.relic].name}</b><span>${rules.RELICS[reward.relic].text}</span></li>` : "",
+      reward.potion && reward.potionTaken ? `<li class="potion"><b>飲料：${rules.POTIONS[reward.potion].name}</b><span>${rules.POTIONS[reward.potion].text}</span></li>` : "",
+      reward.potion && !reward.potionTaken && full ? `<li class="missed"><b>飲料：${rules.POTIONS[reward.potion].name}</b><span>包包滿了，沒拿</span></li>` : "",
+    ].join("");
+    const gains = got ? `<ul class="reward-got" aria-label="已經入帳">${got}</ul>` : "";
+    const body = step === "loot" ? `<div class="loot-list">${loot}</div>` : step === "boss" ? gains + boss : step === "card" ? gains + cards : gains;
+    return `<div class="run-panel reward" data-guide="${guide[1]}" data-step="${step}"><header><small>獎勵</small><h2>${title}</h2></header><p class="run-guide">${guide[0]}</p>
+      ${body}</div>
+      ${step === "go" ? `<button type="button" class="run-go" data-act="leave-reward">繼續</button>` : ""}`;
   }
 
   function restMarkup() {
     const can = state.run.deck.some(id => rules.canUpgrade(id));
-    return `<div class="run-panel rest"><header><small>休息站</small><h2>只能選一件事做</h2></header>
+    return `<div class="run-panel rest"><header><small>休息站</small><h2>休息一下</h2></header><p class="run-guide">兩件事只能選一件，選完就回到訓練路線</p>
       <div class="choice-row">
-        <button type="button" class="choice" data-act="rest-sleep"><b>睡覺</b><span>精神 +${Math.min(rules.restHeal(state), state.maxMorale - state.morale)}（現在 ${state.morale} / ${state.maxMorale}），全身負荷歸零</span></button>
-        <button type="button" class="choice" data-act="rest-train" ${can ? "" : "disabled"}><b>特訓</b><span>挑一張牌升級：課表進度變 1.35 倍，黃牌白牌的撐住再 +3</span></button>
+        <button type="button" class="choice" data-act="rest-sleep" title="現在精神 ${state.morale} / ${state.maxMorale}；睡覺還會把全身負荷歸零"><b>睡覺</b><span>精神 +${Math.min(rules.restHeal(state), state.maxMorale - state.morale)}</span></button>
+        <button type="button" class="choice" data-act="rest-train" title="升級後課表進度變 1.35 倍，黃牌白牌的撐住再 +3" ${can ? "" : "disabled"}><b>特訓</b><span>${can ? "挑一張牌變強" : "沒有能升級的牌"}</span></button>
       </div></div>`;
   }
 
@@ -2356,17 +2335,19 @@
     const shop = run.shop, gold = run.gold, full = run.potions.length >= rules.RUN.POTIONS;
     const item = (kind, entry, index, name, text) => `<button type="button" class="loot ${kind} ${entry.sold ? "sold" : ""}" data-act="buy-${kind}" data-index="${index}"
       ${entry.sold || gold < entry.price || (kind === "potion" && full) ? "disabled" : ""}><b>${name}</b><span>${entry.sold ? "賣掉了" : text}</span><em>${entry.price}</em></button>`;
-    return `<div class="run-panel shop"><header><small>福利社</small><h2>你有 ${gold} 贊助金</h2></header>
-      <div class="card-row">${shop.cards.map((entry, index) => entry.sold ? `<span class="run-card sold-slot">賣掉了</span>` : runCard(entry.id, { act: "buy-card", index, price: entry.price, disabled: gold < entry.price })).join("")}</div>
-      <div class="loot-list">${shop.relics.map((entry, index) => item("relic", entry, index, `道具：${rules.RELICS[entry.id].name}`, rules.RELICS[entry.id].text)).join("")}
-        ${shop.potions.map((entry, index) => item("potion", entry, index, `飲料：${rules.POTIONS[entry.id].name}`, full ? "包包滿了（最多帶 2 瓶）" : rules.POTIONS[entry.id].text)).join("")}
-        <button type="button" class="loot remove" data-act="shop-remove" ${shop.removed || gold < run.removeCost ? "disabled" : ""}><b>丟掉一張牌</b><span>${shop.removed ? "這間店已經丟過了" : "牌組愈精簡，好牌愈常抽到"}</span><em>${run.removeCost}</em></button></div>
-      <button type="button" class="run-go" data-act="leave-node">離開福利社</button></div>`;
+    return `<div class="run-panel shop"><header><small>福利社</small><h2>你有 ${gold} 贊助金</h2></header><p class="run-guide">亮著的買得起，點一下就買；逛完按右下的「離開福利社」</p>
+      <div class="shop-shelves">
+        <section class="shop-shelf cards"><h3>新牌</h3><div class="card-row">${shop.cards.map((entry, index) => entry.sold ? `<span class="run-card sold-slot">賣掉了</span>` : runCard(entry.id, { act: "buy-card", index, price: entry.price, disabled: gold < entry.price })).join("")}</div></section>
+        <section class="shop-shelf goods"><h3>道具・飲料</h3><div class="loot-list">${shop.relics.map((entry, index) => item("relic", entry, index, rules.RELICS[entry.id].name, rules.RELICS[entry.id].text)).join("")}
+          ${shop.potions.map((entry, index) => item("potion", entry, index, rules.POTIONS[entry.id].name, full ? "包包滿了（最多帶 2 瓶）" : rules.POTIONS[entry.id].text)).join("")}</div>
+          <h3>服務</h3><div class="loot-list"><button type="button" class="loot remove" data-act="shop-remove" ${shop.removed || gold < run.removeCost ? "disabled" : ""}><b>丟掉一張牌</b><span>${shop.removed ? "這間店已經丟過了" : "牌組愈精簡，好牌愈常抽到"}</span><em>${run.removeCost}</em></button></div></section>
+      </div>
+      </div><button type="button" class="run-go" data-act="leave-node">離開福利社</button>`;
   }
 
   function eventMarkup(run) {
     const info = rules.RUN_EVENTS[run.event];
-    return `<div class="run-panel event"><header><small>突發狀況</small><h2>${info.title}</h2></header><p class="event-story">${info.text}</p>
+    return `<div class="run-panel event"><header><small>突發狀況</small><h2>${info.title}</h2></header><p class="event-story">${info.text}</p><p class="run-guide">選一個，選完就回到訓練路線</p>
       <div class="choice-row">${info.choices.map(choice => `<button type="button" class="choice" data-act="event" data-id="${choice.id}" ${choice.need && run.gold < choice.need ? "disabled" : ""}><b>${choice.label}</b><span>${choice.detail}</span></button>`).join("")}</div></div>`;
   }
 
@@ -2375,7 +2356,7 @@
       <div class="over-score"><b>${run.score}</b><span>/ 10 分</span></div>
       <ul class="over-list"><li>練完的機器 <b>${run.fights}</b> 台（魔王 ${run.bosses || 0}、強敵 ${run.elites}）</li><li>實戰 <b>${state.wins}</b> 勝 ${state.losses} 敗</li>
         <li>牌組 <b>${run.deck.length}</b> 張、道具 <b>${run.relics.length}</b> 件</li><li>${run.graduated ? "這位英雄會登錄名人堂" : "還沒打進第二幕，這位英雄不登錄名人堂"}</li></ul>
-      <button type="button" class="run-go" data-act="new-run">養下一位英雄</button></div>`;
+      </div><button type="button" class="run-go" data-act="new-run">養下一位英雄</button>`;
   }
 
   function deckMarkup(run) {
@@ -2396,11 +2377,13 @@
     layer.style.top = top;
     $("#deckOverlay").style.top = top;
     refs.trainingScreen.hidden = state.phase !== "training";
-    // 上方那一條：第幾幕、精神、贊助金、道具、飲料、牌組
-    $("#floorLabel").textContent = `第 ${run.act} 幕・${run.at === "boss" ? "魔王" : `第 ${run.visited.length} 站`}`;
+    $("#floorLabel").textContent = `第 ${run.act} 幕・${run.at === "boss" ? "魔王" : run.visited.length ? `第 ${run.visited.length} 站` : "起點"}`;
     $("#moraleMax").textContent = state.maxMorale;
-    $("#goldNumber").textContent = run.gold;
-    $("#deckSize").textContent = run.deck.length;
+    for (const [selector, value] of [["#goldNumber", run.gold], ["#deckSize", run.deck.length]]) {
+      const box = $(selector), changed = box.textContent !== "" && box.textContent !== String(value);
+      box.textContent = value;
+      if (changed) { box.classList.remove("bump"); void box.offsetWidth; box.classList.add("bump"); }
+    }
     $("#relicRow").innerHTML = run.relics.map(id => `<button type="button" class="relic-chip ${rules.RELICS[id].boss ? "boss" : ""}" data-act="relic-tip" data-id="${id}" title="${rules.RELICS[id].text}">${rules.RELICS[id].name}</button>`).join("");
     $("#potionRow").innerHTML = Array.from({ length: rules.RUN.POTIONS }, (_, index) => {
       const id = run.potions[index];
@@ -2420,11 +2403,19 @@
     layer.dataset.kind = key === "reward" ? run.reward?.kind || "" : "";
     if (layer.dataset.markup !== view) {
       layer.dataset.markup = view;
+      const enterKey = `${key}|${run.act}|${run.at}|${state.runNumber}`;
+      $("#runView").classList.toggle("fresh", layer.dataset.enterKey !== enterKey);
+      layer.dataset.enterKey = enterKey;
       $("#runView").innerHTML = view;
-      // 小螢幕的地圖比畫面高：畫完捲到現在可以走的那一點
       const here = key === "map" && $("#runView .map-node.open");
       if (here) here.scrollIntoView({ block: "center" }); else $("#runView").scrollTop = 0;
     }
+  }
+
+  function rewardFinished() {
+    const reward = state.run.reward, full = state.run.potions.length >= rules.RUN.POTIONS;
+    if (!reward || !reward.goldTaken || (reward.relic && !reward.relicTaken) || (reward.potion && !reward.potionTaken && !full) || reward.bossRelics?.length || !reward.cardTaken) return;
+    leaveReward();
   }
 
   function leaveReward() {
@@ -2473,14 +2464,16 @@
       if (done) { deckMode = null; meta?.sfx("train"); }
     } else if (state.phase !== "map") return;
     else if (act === "node") {
+      if (mapTravel !== id && travelTo(id)) return;
+      mapTravel = null;
       const node = rules.enterNode(state, id);
       if (!node) return;
       meta?.sfx("click");
       if (run.screen === "fight") enterFight();
-    } else if (act === "take-gold" || act === "take-relic" || act === "take-potion") { if (rules.takeReward(state, act.slice(5))) meta?.sfx("click"); }
-    else if (act === "take-card") { if (rules.takeReward(state, "card", id)) { meta?.sfx("draw"); addLog(`拿了新牌：${CARD_BY_ID[id].name}`); } }
-    else if (act === "skip-card") rules.takeReward(state, "skip");
-    else if (act === "take-boss") { if (rules.takeReward(state, "boss", id)) { meta?.sfx("crit"); addLog(`魔王道具：${rules.RELICS[id].name}`); } }
+    } else if (act === "take-gold" || act === "take-relic" || act === "take-potion") { if (rules.takeReward(state, act.slice(5))) { meta?.sfx("click"); rewardFinished(); } }
+    else if (act === "take-card") { if (rules.takeReward(state, "card", id)) { meta?.sfx("draw"); addLog(`拿了新牌：${CARD_BY_ID[id].name}`); rewardFinished(); } }
+    else if (act === "skip-card") { rules.takeReward(state, "skip"); rewardFinished(); }
+    else if (act === "take-boss") { if (rules.takeReward(state, "boss", id)) { meta?.sfx("crit"); addLog(`魔王道具：${rules.RELICS[id].name}`); rewardFinished(); } }
     else if (act === "leave-reward") leaveReward();
     else if (act === "leave-node") rules.leaveNode(state);
     else if (act === "rest-sleep") { rules.restSleep(state); addLog("休息站睡覺"); meta?.sfx("eat"); sayHero("睡飽了！"); rules.leaveNode(state); }
@@ -2502,7 +2495,6 @@
     updateAll();
   }
 
-  // 大招牌打出去：整條黑底黃字的章蓋在英雄上方
   function ultimateStamp(name) {
     const box = refs.trainingZone.getBoundingClientRect();
     const [x, y] = frameLocal(box.left + box.width / 2, box.top + box.height * .3);
@@ -2516,14 +2508,12 @@
     setTimeout(() => stamp.remove(), 1500);
   }
 
-  // 中途事件面板：蓋在手牌區（檢視區下緣），選完才能出牌
   function renderEvent() {
     const panel = $("#eventPanel");
     if (!panel) return;
     if (panel.parentElement !== refs.trainingScreen) refs.trainingScreen.append(panel);
     const event = state.pendingEvent ? rules.EVENTS[state.pendingEvent] : null;
     panel.hidden = !event || state.phase !== "training";
-    // 事件還沒選：整個手牌區不能點（不然卡牌浮起來會擋到選項）
     refs.hand.inert = !panel.hidden;
     if (!event) return;
     if (panel.dataset.event === state.pendingEvent) return;

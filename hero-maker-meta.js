@@ -1,5 +1,3 @@
-// 英雄製造所：局外層。標題畫面、英雄名人堂、事務所等級（局外成長）、設定、音效與配樂。
-// 比 hero-maker-gameplay.js 先載入，對外只給 globalThis.HeroMakerMeta 這幾個掛勾。
 (() => {
   "use strict";
 
@@ -22,7 +20,6 @@
         volume: Number.isFinite(stored.volume) ? clamp(stored.volume, 0, 1) : 0.6,
         music: Number.isFinite(stored.music) ? clamp(stored.music, 0, 1) : 0.35,
         seenIntro: stored.seenIntro === true,
-        // 挑戰擂台：存過的對手代碼、對戰戰績；圖鑑：養出過的能力、特殊原型、元素之軀
         rivals: Array.isArray(stored.rivals) ? stored.rivals.filter(item => item && typeof item.code === "string" && typeof item.name === "string").slice(0, 20) : [],
         duels: { wins: Number.isInteger(stored.duels?.wins) ? clamp(stored.duels.wins, 0, 1e6) : 0, losses: Number.isInteger(stored.duels?.losses) ? clamp(stored.duels.losses, 0, 1e6) : 0 },
         codex: Array.isArray(stored.codex) ? stored.codex.filter(item => typeof item === "string").slice(0, 200) : [],
@@ -39,14 +36,12 @@
     try { globalThis.HeroMakerStore.setItem(KEY, JSON.stringify(data)); } catch (error) { console.error("meta save", error); }
   }
 
-  // ── 局外成長：每場勝利＝1 點名聲；每 4 點名聲事務所升一級，之後的英雄開局更壯 ──
   const RANKS = ["巷口事務所", "社區英雄站", "市立英雄署", "全國英雄局", "傳說製造所"];
   const level = () => Math.floor(data.fame / 4);
   const rankName = () => RANKS[Math.min(RANKS.length - 1, Math.floor(level() / 2))];
   const perks = () => ({ hp: level() * 4, power: level() * 0.5 });
   const grade = wins => wins >= 10 ? "S" : wins >= 8 ? "A" : wins >= 6 ? "B" : wins >= 4 ? "C" : "D";
 
-  // ── 聲音：全部用 WebAudio 合成，不帶任何外部音檔 ──
   let audio = null, master = null, musicGain = null, musicTimer = null, step = 0;
   function ensureAudio() {
     if (audio) return audio;
@@ -105,7 +100,6 @@
     if (audio.state === "suspended") void audio.resume();
     SOUNDS[name](audio.currentTime + 0.01);
   }
-  // 配樂：英雄進行曲風的八小節循環（低音＋琶音），排程式播放
   const BASS = [131, 131, 175, 175, 196, 196, 175, 147];
   const LEAD = [[523, 659, 784, 659], [523, 659, 784, 1047], [698, 880, 1047, 880], [698, 880, 1047, 1175],
     [784, 988, 1175, 988], [784, 988, 1175, 1319], [698, 880, 1047, 880], [587, 740, 880, 740]];
@@ -124,7 +118,6 @@
     }, 100);
   }
 
-  // ── 畫面 ──
   const layer = document.createElement("div");
   layer.className = "meta-layer";
   layer.innerHTML = `
@@ -231,11 +224,12 @@
           <div class="segmented"><button id="windowedButton" type="button">視窗</button><button id="fullscreenButton" type="button">全螢幕</button></div></div>
         <div class="title-actions">
           <button id="settingsClose" type="button" class="primary">繼續</button>
+          <button id="settingsJournal" type="button">紀錄・解鎖</button>
           <button id="settingsTitle" type="button">回標題</button>
-          <button id="settingsWipe" type="button" class="danger">刪除全部紀錄</button>
           <button id="settingsQuit" type="button">離開遊戲</button>
         </div>
         <p class="settings-note" id="settingsNote"></p>
+        <button id="settingsWipe" type="button" class="danger settings-wipe">刪除全部紀錄</button>
       </div>
     </section>`;
   frame.append(layer);
@@ -330,8 +324,6 @@
     if (!data.hall.length) { view?.update({}); $("#hallCaption").textContent = "還沒有畢業的英雄。打進第二幕的英雄就會登錄在這裡。"; }
   }
 
-  // ── 角色代碼（2026-12-06 業主「記錄自己的角色代碼來挑戰其他角色」）──
-  // 代碼就是英雄本身：名字、戰績、基礎、戰衣、五個部位的養成數值。不用伺服器，貼上就能還原出同一位英雄。
   const NUM_KEYS = ["size", "length", "elasticity", "power", "speed", "guard", "strain", "fat", "tone", "reps", "gear", "brain"];
   const rulesOf = () => globalThis.HeroMakerRules;
   const round2 = value => Math.round((Number(value) || 0) * 100) / 100;
@@ -356,7 +348,6 @@
       return "";
     }
   }
-  // 回傳 { name, wins, losses, parts, appearance, code }；代碼壞掉或被改過回傳 null
   function decodeHero(text) {
     try {
       const code = String(text || "").split(/[^A-Za-z0-9_-]/).join("");
@@ -397,7 +388,6 @@
     setTimeout(() => { button.textContent = label; }, 1800);
   }
 
-  // ── 能力圖鑑：養出過的能力零件、特殊原型、元素之軀（畢業時登記）──
   function codexEntries() {
     const rules = rulesOf();
     const powers = rules.POWER_RULES.filter(rule => rule.id !== "elembody").map(rule => ({ key: `power:${rule.id}`, name: rule.name, note: rule.note, group: "能力零件" }));
@@ -424,7 +414,6 @@
       return [];
     }
   }
-  // 紀錄與解鎖：這一輪做過什麼、事務所升級會開哪些牌、每種能力怎麼養出來（沒養過的也看得到名字和條件）
   let codexFrom = "title";
   function showCodex(from = "title") {
     codexFrom = from;
@@ -485,8 +474,6 @@
     }
   }
 
-  // ── 挑戰擂台：我畢業的英雄 對 朋友代碼裡的英雄，自動打一場 ──
-  // 同一組對戰（兩個代碼）每次結果都一樣，所以兩邊各自在自己電腦打，看到的勝負是同一個。
   let duelMine = null, duelRival = null, duelTimer = null;
   function fighterOf(hero) {
     const rules = rulesOf();
@@ -504,7 +491,6 @@
     let seed = 2166136261;
     for (let index = 0; index < pair.length; index += 1) seed = Math.imul(seed ^ pair.charCodeAt(index), 16777619) >>> 0;
     const random = () => { seed = (seed + 0x6d2b79f5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-    // 行動順序照代碼排（不是照「誰是我」），兩邊電腦才會算出同一場
     const first = mine.code <= rival.code;
     const sides = [{ ...fighterOf(first ? mine : rival), mine: first }, { ...fighterOf(first ? rival : mine), mine: !first }];
     sides.forEach(side => { side.max = side.hp; side.gauge = 0; });
@@ -548,7 +534,6 @@
     data.hall.filter(entry => entry.code).forEach(entry => { const option = document.createElement("option"); option.value = entry.code; option.textContent = `${entry.name}（${entry.wins} 勝 ${entry.losses} 敗）`; mine.append(option); });
     const blank = document.createElement("option"); blank.value = ""; blank.textContent = data.rivals.length ? "存過的對手…" : "還沒有存過對手"; rival.append(blank);
     data.rivals.forEach(entry => { const option = document.createElement("option"); option.value = entry.code; option.textContent = entry.name; rival.append(option); });
-    // 自己的名人堂也能當對手：沒有朋友的代碼時，拿兩位自己的英雄互打
     data.hall.filter(entry => entry.code).forEach(entry => { const option = document.createElement("option"); option.value = entry.code; option.textContent = `名人堂：${entry.name}`; rival.append(option); });
   }
   async function showDuel() {
@@ -621,7 +606,6 @@
     const unlocked = (globalThis.HeroMakerRules?.CARDS ?? [])
       .filter(card => (card.unlock ?? 0) > before && (card.unlock ?? 0) <= level()).map(card => card.name);
     pendingGraduate = { entry, leveled: level() > before, unlocked };
-    // Steam 成就（沒接 Steam 時 achieve 不存在，什麼都不會發生）
     desktop?.achieve?.("FIRST_GRADUATE");
     if (entry.wins >= 10) desktop?.achieve?.("PERFECT_HERO");
     if (entry.wins === 0) desktop?.achieve?.("ZERO_WIN_HERO");
@@ -638,7 +622,7 @@
     $("#graduateName").textContent = entry.name;
     $("#graduateGrade").textContent = grade(entry.wins);
     $("#graduateRecord").textContent = `這一輪評分 ${entry.wins} / 10，已登錄英雄名人堂。`;
-    $("#graduateFame").textContent = `名聲 +${entry.wins}（累計 ${data.fame}）｜${rankName()}第 ${level()} 級${leveled ? "：事務所升級！下一位英雄開局更壯。" : ""}${unlocked.length ? `解鎖新菜單：${unlocked.join("、")}。` : ""}`;
+    $("#graduateFame").textContent = `名聲 +${entry.wins}（累計 ${data.fame}）｜${rankName()}第 ${level()} 級${leveled ? "：事務所升級！下一位英雄開局更壯。" : ""}${unlocked.length ? `解鎖 ${unlocked.length} 張新牌：${unlocked.slice(0, 3).join("、")}${unlocked.length > 3 ? "…（全部在「紀錄・解鎖」）" : ""}。` : ""}`;
     $("#graduateCode").value = entry.code || "";
     $("#graduateCodex").textContent = entry.found?.length ? `圖鑑新發現：${entry.found.join("、")}。` : "";
     const view = await viewer("graduateHero").catch(() => null);
@@ -653,9 +637,10 @@
     wipeArmed = false;
     $("#settingsWipe").textContent = "刪除全部紀錄";
     $("#settingsNote").textContent = desktop?.steamStatus?.() ?? "";
-    // 戰鬥是自動進行的，中途回標題會讓它在標題底下繼續打，所以戰鬥中先不給回
     const fighting = document.querySelector("#battleScreen")?.hidden === false && document.querySelector("#resultOverlay")?.hidden !== false;
-    $("#settingsTitle").hidden = fighting;
+    $("#settingsTitle").hidden = fighting || from === "title";
+    $("#settingsJournal").hidden = from === "title";
+    $("#settingsWipe").hidden = from !== "title";
     $("#volumeRange").value = Math.round(data.volume * 100);
     $("#musicRange").value = Math.round(data.music * 100);
     syncSettings();
@@ -685,7 +670,6 @@
   }
 
   layer.addEventListener("click", event => { if (event.target.closest("button")) { ensureAudio(); startMusic(); } }, true);
-  // 開場選基礎：只有「全新的一位英雄」（第一幕、地圖上一站都還沒走）才會問，接續進度不問
   const isFreshHero = () => {
     const saved = globalThis.HeroMakerSave?.load();
     return !saved || (saved.run.act === 1 && saved.run.visited.length === 0 && saved.phase === "map");
@@ -745,6 +729,7 @@
   $("#metaMenuButton").addEventListener("click", () => { sfx("click"); openSettings("game"); });
   $("#settingsClose").addEventListener("click", () => { sfx("click"); if (settingsFrom === "title") void showTitle(); else show(null); });
   $("#settingsTitle").addEventListener("click", () => { sfx("click"); void showTitle(); });
+  $("#settingsJournal").addEventListener("click", () => { sfx("click"); showCodex(settingsFrom === "title" ? "title" : "game"); });
   $("#settingsQuit").addEventListener("click", quit);
   $("#fullscreenButton").addEventListener("click", () => void setFullscreen(true));
   $("#windowedButton").addEventListener("click", () => void setFullscreen(false));

@@ -319,3 +319,308 @@
 .machine #machineNext:not(.done) { display: none !important; }
 /* 套餐盤與英雄檢視：只留三格；轉視角的按鈕打機器時收起來 */
 .game-frame .ux-room.v2 .hero-3d-toolbar { display: none !important; }
+
+/* ══ 2026-12-09 第三輪：訓練路線（一層一層往上）、小卡跟手牌一樣簡化 ══ */
+/* 地圖：每一站是一層，左邊寫第幾站；你在的那層是藍的，下一站那層是黃的 */
+.map-floor { position: absolute; left: 0; right: 0; height: 9.4%; translate: 0 -50%; border-bottom: 2px solid rgba(18, 16, 22, .12); pointer-events: none; }
+.map-floor span {
+  position: absolute; left: 0; top: 50%; translate: 0 -50%; min-width: 5.4cqw; padding: .2cqw .6cqw; text-align: center; white-space: nowrap;
+  font: 900 max(12px, 1.05cqw) / 1.3 "Hero Gothic", "Microsoft JhengHei", sans-serif; color: rgba(18, 16, 22, .5); border: .16cqw solid rgba(18, 16, 22, .3);
+}
+.map-floor.done span { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.map-floor.here { background: rgba(31, 79, 216, .1); border-bottom-color: var(--cobalt); }
+.map-floor.here span { background: var(--cobalt); color: #fff; border-color: var(--ink); font-size: max(13px, 1.2cqw); box-shadow: .18cqw .2cqw 0 var(--ink); }
+.map-floor.next { background: rgba(255, 205, 30, .3); border-bottom-color: var(--ink); }
+.map-floor.next span { background: var(--pow-yellow); color: var(--ink); border-color: var(--ink); font-size: max(13px, 1.2cqw); box-shadow: .18cqw .2cqw 0 var(--ink); }
+.map-floor.top:not(.here):not(.next) span { color: var(--ink); border-color: var(--ink); }
+.run-map .map-node.here { background: var(--cobalt); color: #fff; scale: .9; box-shadow: 0 0 0 .35cqw #fff, 0 0 0 .6cqw var(--ink); }
+.run-map .map-node.elite.here { scale: .76; }
+.map-you.start { rotate: 0deg; }
+/* 左欄：三段訓練疊成一座梯子，現在這一段放大 */
+.act-ladder { list-style: none; margin: .7cqw 0 1cqw; padding: 0; display: grid; gap: .35cqw; }
+.act-ladder li { display: flex; align-items: center; gap: .6cqw; padding: .25cqw .5cqw; color: rgba(255, 255, 255, .55); font: 800 max(12px, 1cqw) / 1.3 "Hero Gothic", "Microsoft JhengHei", sans-serif; border-left: .3cqw solid rgba(255, 255, 255, .3); }
+.act-ladder li b { flex: 0 0 auto; width: 1.7cqw; height: 1.7cqw; display: grid; place-items: center; border: .14cqw solid currentColor; border-radius: 50%; font: 400 1.1cqw / 1 "Hero Bangers", sans-serif; }
+.act-ladder li.done { color: #fff; border-left-color: #fff; }
+.act-ladder li.done span { text-decoration: line-through; text-decoration-thickness: .12cqw; }
+.act-ladder li.cur { padding: .5cqw .6cqw; background: var(--pow-yellow); color: var(--ink); border: .2cqw solid var(--ink); box-shadow: .2cqw .22cqw 0 var(--ink); font-size: max(17px, 1.75cqw); font-weight: 900; }
+.act-ladder li.cur b { width: 2.2cqw; height: 2.2cqw; font-size: 1.5cqw; background: var(--ink); color: var(--pow-yellow); border-color: var(--ink); }
+.run-map-side small { letter-spacing: .2em; }
+
+/* 小卡：費用、圖、名字、課表、一行效果 */
+.run-card { width: 13.6cqw; min-height: 14.8cqw; grid-template-rows: auto auto auto 1fr; padding-bottom: .6cqw; }
+.run-card .rc-art { height: 7.4cqw; }
+.run-card strong { font-size: max(14px, 1.25cqw); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.run-card > b { font-size: max(16px, 1.5cqw); }
+.run-card i { font-size: max(12px, .95cqw); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.run-card .rc-ult { top: 6.4cqw; }
+.deck-sheet .run-card { width: 12.2cqw; min-height: 13.6cqw; }
+.deck-sheet .run-card .rc-art { height: 6.4cqw; }
+.deck-sheet .run-card .rc-ult { top: 5.4cqw; }
+/* 福利社：牌的價錢和下一排的價錢不再疊在一起 */
+.run-panel.shop .card-row { margin-bottom: 1.1cqw; }
+.run-panel.shop .loot-list { gap: 1.3cqw 1cqw; }
+/* 獎勵／休息站／福利社／事件：字放大一級 */
+.loot b { font-size: max(16px, 1.5cqw); }
+.loot span, .choice span { font-size: max(13px, 1.15cqw); }
+.choice b { font-size: max(22px, 2.4cqw); }
+.run-panel h3 { font-size: max(16px, 1.5cqw); }
+.over-list { font-size: max(15px, 1.4cqw); }
+/* 鎖住的手牌：「能量不足」貼在圖上，不蓋住下面的數字；第二行只留一行 */
+.game-frame .hand .menu-card .card-lock-reason { top: 24% !important; }
+.game-frame .hand .menu-card .kc-plan span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ══ 2026-12-09 第四輪：業主回饋「太花、太多點點、動畫不足、引導不足、比例要對」 ══ */
+/* 點點底紋全關：整層印刷網點、表頭、地圖層、訓練室、英雄檢視、標題 */
+.print-grain { display: none !important; }
+.game-frame .game-header.comic-header, .run-layer { background-image: none !important; }
+.comic-lab.training-room::before, .hero-3d-viewport::after, .title-screen::before { background-image: none !important; }
+
+/* 站內畫面的比例：內容靠左佔七成，右邊上面是這一站的大章、右下固定是「下一步」按鈕（跟打機器時的結束回合同一個位置） */
+.run-panel { width: 70cqw; margin: 1.8cqw 0 1.4cqw 3.6cqw; gap: 1.1cqw; }
+.run-layer:not([data-view="map"]) .run-view::after { top: 36%; width: 14cqw; height: 14cqw; font-size: 7.4cqw; right: 5cqw; }
+.run-view > .run-go {
+  position: absolute; z-index: 2; right: 3.4cqw; bottom: 2.6cqw; align-self: auto; padding: .9cqw 2.6cqw;
+  font-size: max(20px, 2.1cqw); border-width: .3cqw; box-shadow: .36cqw .42cqw 0 var(--ink);
+}
+.run-view > .run-go:hover { translate: -.1cqw -.16cqw; box-shadow: .5cqw .6cqw 0 var(--ink); }
+.pick-row { gap: .7cqw; }
+.pick-head { display: flex; align-items: center; gap: 1.2cqw; }
+.pick-head h3 { margin: 0; }
+/* 一句引導：黑底黃字，前面一個箭頭 */
+.run-guide {
+  align-self: flex-start; margin: 0; padding: .3cqw 1cqw .3cqw .8cqw; background: var(--ink); color: var(--pow-yellow);
+  font: 900 max(14px, 1.3cqw) / 1.4 "Hero Gothic", "Microsoft JhengHei", sans-serif; display: flex; align-items: center; gap: .6cqw;
+}
+.run-guide::before { content: ""; border: .5cqw solid transparent; border-left: .8cqw solid var(--pow-yellow); border-right: 0; animation: guide-nudge .7s ease-in-out infinite alternate; }
+@keyframes guide-nudge { to { translate: .3cqw 0; } }
+/* 現在該點的那一格發亮 */
+.run-panel[data-guide="gold"] .loot.gold, .run-panel[data-guide="relic"] .loot.relic:not(.boss), .run-panel[data-guide="potion"] .loot.potion,
+.run-panel[data-guide="boss"] .loot.relic.boss, .run-panel[data-guide="card"] .run-card, .run-panel[data-guide="go"] ~ .run-go {
+  animation: guide-pulse .9s ease-in-out infinite alternate;
+}
+@keyframes guide-pulse { from { outline: .3cqw solid transparent; outline-offset: .1cqw; } to { outline: .3cqw solid var(--hero-red); outline-offset: .45cqw; } }
+.run-panel[data-guide="go"] ~ .run-go { background: var(--pow-yellow); color: var(--ink); }
+
+/* 進場動畫（換站才播）：標題從左滑進來、每一格依序彈出來、右邊的章蓋下來 */
+.run-view.fresh .run-panel header { animation: run-slide .34s cubic-bezier(.2, .9, .3, 1.2) backwards; }
+.run-view.fresh .run-guide { animation: run-slide .34s .12s cubic-bezier(.2, .9, .3, 1.2) backwards; }
+.run-view.fresh :is(.loot, .choice, .run-card, .over-score, .over-list li, .event-story) { animation: run-pop .3s cubic-bezier(.2, .9, .3, 1.3) backwards; animation-delay: calc(.16s + var(--n, 0) * .06s); }
+.run-view.fresh :is(.loot, .choice, .run-card, .over-list li):nth-child(2) { --n: 1; }
+.run-view.fresh :is(.loot, .choice, .run-card, .over-list li):nth-child(3) { --n: 2; }
+.run-view.fresh :is(.loot, .choice, .run-card, .over-list li):nth-child(4) { --n: 3; }
+.run-view.fresh :is(.loot, .choice, .run-card, .over-list li):nth-child(n+5) { --n: 4; }
+.run-view.fresh .pick-row .run-card { animation-delay: calc(.34s + var(--n, 0) * .07s); }
+.run-view.fresh > .run-go { animation: run-pop .3s .5s cubic-bezier(.2, .9, .3, 1.3) backwards; }
+.run-layer:not([data-view="map"]) .run-view.fresh::after { animation: run-stamp .42s .1s cubic-bezier(.3, 1.4, .5, 1) backwards; }
+@keyframes run-slide { from { opacity: 0; translate: -4cqw 0; } }
+@keyframes run-pop { from { opacity: 0; scale: .7; } }
+@keyframes run-stamp { from { opacity: 0; scale: 2.4; } }
+/* 地圖進場：樓層由下往上一層一層疊出來，站跟著冒出來 */
+.run-view.fresh .map-floor { animation: floor-rise .3s backwards; animation-delay: calc(var(--i, 0) * .05s); }
+.run-view.fresh .run-map .map-node { animation: run-pop .28s .3s backwards; }
+.run-view.fresh .run-map .map-node.open { animation: run-pop .28s .3s backwards, map-open .8s .6s ease-in-out infinite alternate; }
+.run-view.fresh .run-map svg { animation: line-fade .4s .25s backwards; }
+.run-view.fresh .run-map-side > * { animation: run-slide .34s backwards; }
+@keyframes floor-rise { from { opacity: 0; translate: 0 calc(-50% + 1.6cqw); } }
+.run-view.fresh .run-map svg { translate: none; }
+/* 走路：藍色標記從現在這一站滑到點的那一站 */
+.map-runner {
+  position: absolute; z-index: 5; translate: -50% -50%; width: 2.6cqw; height: 2.6cqw; border-radius: 50%; background: var(--cobalt); border: .3cqw solid #fff;
+  box-shadow: 0 0 0 .26cqw var(--ink); transition: left .46s cubic-bezier(.5, 0, .3, 1), top .46s cubic-bezier(.5, 0, .3, 1); pointer-events: none;
+}
+.run-map.moving .map-node.open:not(.going) { animation: none; opacity: .5; }
+.run-map.moving .map-node.going { animation: none; scale: 1.3; }
+/* 上方的數字變了就跳一下 */
+#goldNumber.bump, #deckSize.bump { display: inline-block; animation: num-bump .5s cubic-bezier(.2, .9, .3, 1.4); }
+@keyframes num-bump { 30% { scale: 1.9; color: #fff; } }
+@media (prefers-reduced-motion: reduce) {
+  .run-view.fresh *, .run-view.fresh::after, .run-guide::before, .run-panel[data-guide] *, .run-view > .run-go { animation: none !important; }
+}
+@media (max-width: 900px) {
+  .run-view > .run-go { position: sticky; bottom: 8px; align-self: flex-end; margin: 0 10px 8px auto; right: auto; font-size: 16px; padding: 6px 16px; }
+  .run-panel { width: auto; flex: 1; margin-left: 2cqw; }
+  .map-floor span { min-width: 0; font-size: 11px; padding: 1px 4px; }
+  .act-ladder li:not(.cur) { display: none; }
+  .act-ladder li.cur { font-size: 15px; }
+}
+
+/* ══ 2026-12-09 第五輪：自檢抓到的「被切到」與實戰、標題畫面 ══ */
+/* 站名在右半邊的站改放左邊，不會頂出畫面 */
+.node-name.left { translate: calc(-100% - 3.6cqw) -50%; }
+/* 站內畫面：外框留邊，牌左上角的費用章、右下角的價錢不會被框切掉 */
+.run-panel { margin-left: 2.6cqw; padding: .8cqw 1.2cqw 1cqw 1cqw; }
+/* 表頭不放道具列（一多就被切）；完整清單在「牌組・道具」 */
+.game-frame .top-run-status .rb-relics { display: none !important; }
+/* 休息站／事件：兩個選項放大，跟畫面的比例才對 */
+.choice { min-width: 27cqw; max-width: 33cqw; padding: 1.6cqw 1.8cqw; gap: .5cqw; }
+.choice b { font-size: max(26px, 3cqw); }
+.choice span { font-size: max(14px, 1.3cqw); }
+.event-story { font-size: max(16px, 1.5cqw); max-width: 62cqw; }
+/* 實戰：表頭跟其他畫面一樣收成一條；背景拿掉點點和菱格 */
+.game-frame:has(#battleScreen:not([hidden])) .game-header { height: 6.4% !important; grid-template-columns: 22% 1fr 22% !important; }
+.game-frame:has(#battleScreen:not([hidden])) .game-header .brand-block h1 { font-size: 2.1cqw !important; -webkit-text-stroke: .12cqw var(--ink); text-shadow: .14cqw .16cqw 0 var(--ink) !important; }
+.game-frame:has(#battleScreen:not([hidden])) .game-header .brand-block :is(p, span, a) { display: none !important; }
+.game-frame:has(#battleScreen:not([hidden])) .top-run-status strong { font-size: max(13px, 1.15cqw) !important; }
+.game-frame:has(#battleScreen:not([hidden])) .battle-screen { height: 93.6% !important; }
+.game-frame .battle-sky { background: var(--cobalt) !important; }
+.game-frame .battle-sky::after { display: none !important; }
+/* 標題：放射線壓淡；選單收緊，最後一顆按鈕不再掉出畫面 */
+.title-burst { background: radial-gradient(circle at 68% 52%, #fff6c9 0 13%, transparent 13.4%), repeating-conic-gradient(from 4deg at 68% 52%, #ffd33d 0 7deg, #ffcd2c 7deg 14deg) !important; }
+.title-screen .title-copy { top: 3.2cqw; }
+.title-screen .title-copy h1 { font-size: 7cqw !important; }
+.title-screen .title-tagline { margin-bottom: 1.1cqw; }
+.title-screen .title-actions { gap: .5cqw; }
+.title-screen .title-actions button { padding: .5cqw 1.2cqw !important; }
+.creator-screen { background: repeating-conic-gradient(from 0deg at 72% 52%, #00000000 0 4deg, #0000000d 4deg 5deg, #00000000 5deg 9deg), var(--hero-red) !important; }
+
+/* 第六輪：牌上第二行最多兩行（三種效果的牌放得下），圖讓一點高度 */
+.game-frame .hand .menu-card .kc-art { height: 48%; }
+.game-frame .hand .menu-card .kc-plan span { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.2; font-size: max(11px, .86cqw); }
+
+/* 第七輪：實戰結算卡的字跟卡片大小對上；走完的那一段寫「完成」 */
+.game-frame .result-card .result-kicker { font-size: max(13px, 1.15cqw) !important; padding: .2cqw .9cqw !important; }
+.game-frame .result-card h2 { font-size: max(34px, 4.2cqw) !important; margin: .5cqw 0 !important; }
+.game-frame .result-card p { font-size: max(15px, 1.35cqw) !important; }
+.game-frame .result-stats small { font-size: max(13px, 1.1cqw) !important; }
+.game-frame .result-stats strong { font-size: max(22px, 2.3cqw) !important; font-family: "Hero Gothic", "Microsoft JhengHei", sans-serif !important; font-style: normal !important; }
+.game-frame .result-card button { font-size: max(20px, 2cqw) !important; padding: .9cqw 1cqw !important; }
+.act-ladder li.done span { text-decoration: none; }
+.act-ladder li.done::after { content: "完成"; margin-left: auto; padding: 0 .5cqw; background: #fff; color: var(--cobalt); font-size: max(11px, .85cqw); }
+.game-frame .result-card p { font-size: max(14px, 1.22cqw) !important; }
+.game-frame .result-stats #resultSkill { font-size: max(15px, 1.4cqw) !important; white-space: normal !important; overflow: visible !important; text-overflow: clip !important; line-height: 1.25 !important; }
+/* 第九輪：實戰血條上下的字放大到看得清楚 */
+.game-frame .fighter-hud small { font-size: max(13px, 1.1cqw) !important; }
+.game-frame .fighter-hud strong { font-size: max(17px, 1.6cqw) !important; }
+.game-frame .fighter-hud > span b { font-size: max(15px, 1.35cqw) !important; font-family: "Hero Gothic", "Microsoft JhengHei", sans-serif !important; font-style: normal !important; }
+.game-frame .action-callout strong { font-size: max(20px, 2cqw) !important; }
+.game-frame .action-callout span { font-size: max(14px, 1.25cqw) !important; }
+/* 第十輪：你在的站縮一點、能點的站不放大，上下兩站不會碰在一起 */
+.run-map .map-node.here { scale: .78; }
+.run-map .map-node.open { scale: 1; }
+.run-map .map-node.elite.open { scale: .86; }
+.run-map .map-node.open:hover, .run-map .map-node.open:focus-visible { scale: 1.14; }
+/* 第十一輪：剩下的點點（名人堂、面板、牌圖上的網點變數）全關；名人堂與畢業畫面的放射線壓淡 */
+:root, .game-frame, .meta-layer { --dots: none !important; }
+.hall-screen { background: var(--hero-red) !important; }
+.game-frame :is(.hero-status-panel, .phase-shop-panel) { background: var(--paper) !important; }
+.hall-stage { background: radial-gradient(circle at 50% 48%, #fff6c9 0 20%, transparent 20.5%), repeating-conic-gradient(from 0deg at 50% 48%, #ffd33d 0 9deg, #ffcd2c 9deg 18deg) !important; }
+.graduate-screen { background: repeating-conic-gradient(from 0deg at 70% 50%, #ffd33d 0 8deg, #ffcd2c 8deg 16deg) !important; }
+/* 第十二輪：紀錄與解鎖是長清單，底部淡出＋固定顯示捲軸，看得出可以往下捲 */
+.codex-body { overflow-y: scroll; -webkit-mask-image: linear-gradient(#000 calc(100% - 3.4cqw), transparent); mask-image: linear-gradient(#000 calc(100% - 3.4cqw), transparent); padding-bottom: 3cqw; }
+/* 路線的連線進場只淡入，不跟著站牌位移（位移會讓線暫時離開站） */
+@keyframes line-fade { from { opacity: 0; } }
+/* 第十三輪：魔王道具三件排成一列（小視窗不會把下面的牌擠出去）；牌組清單一列八張，底部淡出表示可以往下捲 */
+.run-panel.reward .pick-row > .loot-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1cqw; }
+.run-panel.reward .pick-row > .loot-list .loot { min-width: 0; max-width: none; }
+.deck-sheet .run-card { width: 10.5cqw; min-height: 12.4cqw; }
+.deck-sheet .run-card .rc-art { height: 5.4cqw; }
+.deck-sheet .run-card .rc-ult { top: 4.5cqw; }
+.deck-sheet .card-row { gap: 1.3cqw 1.1cqw; }
+.deck-overlay { background: #121016; overflow-y: scroll; padding-bottom: 0; }
+.deck-overlay::after { content: ''; position: sticky; bottom: 0; display: block; height: 4cqw; margin-top: 1cqw; background: linear-gradient(transparent, #121016); pointer-events: none; }
+
+/* ═══ 第十四輪：配色規則（整個遊戲共用）═══
+   黃＝現在該按的、現在該看的（主要按鈕、下一站、引導句）
+   紅＝要打的、危險的（訓練機器、課表傷害、刪除紀錄）
+   藍＝你這邊的（你在這、休息、已選的選項、你的牌組）
+   白＝可拿可不拿的選項（牌、道具、次要按鈕）
+   黑＝走過的、價錢這類純資訊 */
+.run-go, .run-view > .run-go, #continueButton, #startBattleButton { background: var(--pow-yellow) !important; color: var(--ink) !important; }
+.loot.gold, .loot.relic.boss, .loot.remove { background: #fff; }
+.loot.remove b { color: var(--ink); } .loot.remove span { color: #3b3640; }
+.loot em, .run-card .rc-price { background: var(--ink) !important; color: #fff !important; }
+.segmented button.active { background: var(--cobalt) !important; color: #fff !important; }
+.settings-card input[type="range"] { background: linear-gradient(var(--cobalt), var(--cobalt)) 0 / var(--fill, 60%) 100% no-repeat, #fff !important; }
+.hall-list button.active { background: var(--paper) !important; box-shadow: inset .7cqw 0 0 var(--cobalt), .3cqw .34cqw 0 var(--ink); }
+.meta-menu-button { background: #fff !important; }
+.meta-menu-button.journal-button { display: none !important; }
+
+/* 設定：一顆主要（黃）、三顆次要（白）排一列；刪除紀錄獨立在最下面，紅字＝危險 */
+.settings-card .title-actions { grid-template-columns: repeat(3, 1fr); }
+.settings-card .title-actions .primary { grid-column: 1 / -1; }
+.settings-wipe { display: block; margin: 1.4cqw 0 0 auto; padding: .3cqw .9cqw; background: transparent; border: .16cqw solid var(--hero-red); color: var(--hero-red); font: 800 max(12px, .95cqw) / 1.4 "Hero Gothic", "Microsoft JhengHei", sans-serif; cursor: pointer; }
+.settings-wipe:hover { background: var(--hero-red); color: #fff; }
+
+/* 標題：一顆大的主要按鈕，其餘明顯小一號；離開遊戲收進設定 */
+#titleQuit { display: none !important; }
+.title-screen .title-actions .primary { font-size: max(22px, 2.3cqw) !important; padding: .9cqw 1.4cqw !important; margin-bottom: .5cqw; }
+.title-screen .title-actions button:not(.primary) { font-size: max(14px, 1.2cqw) !important; width: 78%; }
+.title-screen #titleSettings { width: auto; align-self: flex-start; background: transparent !important; color: #fff !important; border-color: #fff !important; box-shadow: none !important; font-size: max(12px, 1cqw) !important; padding: .25cqw .9cqw !important; }
+
+/* 訓練路線：站只有三種顏色，還沒走到的站也保留顏色，才看得出前面有什麼 */
+.run-map .map-node:is(.fight, .elite, .boss), .map-legend .map-node:is(.fight, .elite, .boss) { background: var(--hero-red); color: #fff; }
+.run-map .map-node:is(.shop, .chest, .event), .map-legend .map-node:is(.shop, .chest, .event) { background: #fff; color: var(--ink); box-shadow: .22cqw .26cqw 0 var(--ink); }
+.run-map .map-node.rest, .map-legend .map-node.rest { background: var(--cobalt); color: #fff; }
+.run-map .map-node:is(.fight, .elite):not(.open):not(.done):not(.boss) { background: var(--hero-red); color: #fff; border-color: var(--ink); }
+.run-map .map-node:is(.shop, .chest, .event):not(.open):not(.done):not(.boss) { background: #fff; color: var(--ink); border-color: var(--ink); }
+.run-map .map-node.rest:not(.open):not(.done):not(.boss) { background: var(--cobalt); color: #fff; border-color: var(--ink); }
+.run-map .map-node.off:not(.done) { opacity: .22; }
+.run-map svg line.off { opacity: .2; }
+.run-map .map-node.done, .run-map .map-node.done:is(.fight, .elite, .shop, .chest, .event, .rest) { background: var(--ink); color: var(--paper); box-shadow: none; }
+.run-map .map-node.here, .run-map .map-node.here:is(.fight, .elite, .shop, .chest, .event, .rest) { background: var(--cobalt); color: #fff; box-shadow: 0 0 0 .35cqw #fff, 0 0 0 .6cqw var(--ink); }
+.map-legend { grid-template-columns: 1fr; gap: .7cqw; opacity: 1; }
+.map-legend li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .6cqw; }
+.map-legend li span { display: flex; gap: .5cqw; }
+.map-legend li strong { font-size: max(13px, 1.1cqw); color: #fff; }
+.map-legend .map-node, .map-legend .map-node.boss { width: 2.1cqw; height: 2.1cqw; font-size: 1.05cqw; pointer-events: auto; cursor: help; }
+
+/* 獎勵：一次一件事 */
+.reward-done { margin: 0; font: 800 max(16px, 1.5cqw) / 1.4 "Hero Gothic", "Microsoft JhengHei", sans-serif; }
+.run-panel.reward[data-step="boss"] .pick-row > h3 { display: none; }
+
+/* 福利社：兩個貨架，左邊新牌、右邊道具飲料與服務 */
+.shop-shelves { display: grid; grid-template-columns: auto 1fr; gap: 2.6cqw; align-items: start; }
+.shop-shelf h3 { margin: 0 0 .8cqw; padding-bottom: .3cqw; border-bottom: .2cqw solid var(--ink); font: 900 max(14px, 1.25cqw) / 1.2 "Hero Gothic", "Microsoft JhengHei", sans-serif; }
+.shop-shelf.goods .loot-list { display: grid; gap: 1.2cqw; margin-bottom: 1.4cqw; }
+.shop-shelf.goods .loot { min-width: 0; max-width: none; }
+
+/* 第十五輪：獎勵＝上面一排「已經入帳」的章（不用點），下面才是要選的；選項放大置中在左半邊 */
+.reward-got { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .8cqw; }
+.reward-got li { display: grid; gap: .1cqw; padding: .5cqw 1cqw; background: var(--ink); color: #fff; font: 600 max(12px, 1cqw) / 1.4 "Hero Gothic", "Microsoft JhengHei", sans-serif; max-width: 30cqw; }
+.reward-got li b { font: 900 max(15px, 1.4cqw) / 1.2 "Hero Gothic", "Microsoft JhengHei", sans-serif; color: var(--pow-yellow); }
+.reward-got li.missed { background: transparent; color: #3b3640; outline: .16cqw dashed #3b3640; } .reward-got li.missed b { color: #3b3640; }
+.run-view.fresh .reward-got li { animation: run-stamp .3s .1s backwards; }
+.run-panel.reward .run-card { width: 15.4cqw; }
+.run-panel.reward .loot.relic.boss { padding: 1.1cqw 1.3cqw; }
+.run-panel.reward .loot.relic.boss b { font-size: max(18px, 1.8cqw); }
+@keyframes guide-pulse { from { outline: .3cqw solid transparent; outline-offset: .1cqw; } to { outline: .3cqw solid var(--pow-yellow); outline-offset: .45cqw; } }
+/* 表頭那顆沒有字的圓按鈕（重新試玩）收掉：同樣的事在選單裡有「回標題」 */
+#resetGameButton { display: none !important; }
+/* 路線：走不到的站要真的淡下去；下一站的黃圈不被站的顏色蓋掉 */
+.run-map .map-node.off:not(.open):not(.done):not(.boss):not(.here) { opacity: .2; }
+.run-map .map-node.open:is(.fight, .elite, .boss, .shop, .chest, .event, .rest) { box-shadow: 0 0 0 .5cqw var(--pow-yellow), .3cqw .5cqw 0 .5cqw var(--ink); }
+.map-legend .map-node b { font: inherit; color: inherit; }
+
+/* 設定裡被收起來的按鈕不佔位；剩兩顆次要按鈕時各佔一半 */
+.settings-card .title-actions button[hidden], .settings-wipe[hidden] { display: none !important; }
+.settings-card .title-actions { display: flex !important; flex-direction: row; flex-wrap: wrap; gap: .7cqw; }
+.settings-card .title-actions .primary { flex: 1 0 100%; }
+.settings-card .title-actions button:not(.primary) { flex: 1 1 0; }
+
+/* 第十六輪：顏色跟著意思走 —— 牌上「課表」是紅字，所以機器的課表條也是紅的；「精神、撐住」是藍字，所以精神條是藍的 */
+.spirit-track i { background: var(--cobalt) !important; }
+.machine-bar i { background: var(--hero-red) !important; }
+/* 選項的標題一律黑字：以前第一個紅、第二個藍只是輪流上色，沒有意思 */
+.choice b, .choice:nth-child(2) b { color: var(--ink); }
+.over-list b { color: var(--ink); }
+/* 手牌超過五張會疊起來：字靠左、縮一點，露出來的那一段就看得完 */
+.game-frame .hand.crowded .menu-card .kc-plan { text-align: left; padding-left: .5cqw; }
+.game-frame .hand.crowded .menu-card .kc-plan b { font-size: max(14px, 1.3cqw); }
+.game-frame .hand.crowded .menu-card .kc-plan span { max-width: 6.4cqw; }
+
+/* 第十七輪：右邊那顆大章跟路線上的站同一套三色（紅＝打、藍＝休息、白＝拿東西） */
+.run-layer[data-view="event"] .run-view::after { background: #fff; color: var(--ink); }
+.run-layer[data-view="reward"][data-kind="chest"] .run-view::after { background: #fff; color: var(--ink); }
+.run-layer[data-view="reward"][data-kind="elite"] .run-view::after { background: var(--hero-red); color: #fff; border-color: var(--ink); }
+.run-layer[data-view="reward"][data-kind="boss"] .run-view::after { color: #fff; }
+.run-layer[data-view="over"] .run-view::after { color: var(--paper); border-color: var(--ink); }
+
+/* 手牌八張以上：露出來的那一條很窄，只留「+數字」，牌名放不下就收尾；滑鼠移上去那張會浮到最上面看全貌 */
+.game-frame .hand.packed .menu-card .kc-word { display: none; }
+.game-frame .hand.packed .menu-card .kc-plan b { font-size: max(15px, 1.45cqw); }
+.game-frame .hand.packed .menu-card .kc-plan span { display: none; }
+.game-frame .hand.crowded .menu-card .kc-title h3 { max-width: calc(var(--hand-strip, 11cqw) - 1.3cqw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game-frame .hand.crowded .menu-card:last-child .kc-title h3, .game-frame .hand.crowded .menu-card:hover .kc-title h3 { max-width: none; }
+.game-frame .hand.packed .menu-card:hover .kc-word { display: inline; }
+.game-frame .hand.packed .menu-card:hover .kc-plan span { display: -webkit-box; }
+.kc-word { font-style: normal; }
