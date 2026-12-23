@@ -403,7 +403,7 @@
     const rules = rulesOf();
     const powers = rules.POWER_RULES.filter(rule => rule.id !== "elembody").map(rule => ({ key: `power:${rule.id}`, name: rule.name, note: rule.note, group: "能力零件" }));
     const bodies = Object.entries(rules.EFFECTS).filter(([id]) => id !== "neutral").map(([id, effect]) => ({ key: `body:${id}`, name: `${effect.name}之軀`,
-      note: `四個以上的部位都是${effect.name}屬性，整個身體變成${effect.name}`, group: "元素之軀" }));
+      note: `身體有四處以上變成${effect.name}屬性，整個人就變成${effect.name}`, group: "元素之軀" }));
     const archetypes = Object.entries(rules.ARCHETYPES).map(([id, item]) => ({ key: `arch:${id}`, name: item.name, note: item.note, group: "特殊原型" }));
     return [...powers, ...bodies, ...archetypes];
   }

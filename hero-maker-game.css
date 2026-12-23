@@ -35,6 +35,18 @@
 
 .hm-unit { position: absolute; z-index: 4; bottom: 16.2cqw; width: 23cqw; translate: -50% 0; }
 .hm-unit.hero { left: 25%; } .hm-unit.foe { left: 75%; }
+/* 1～3 隻怪人：位置由 3D 站位決定，隻數越多血條越窄 */
+.hm-foes { position: absolute; inset: 0; pointer-events: none; }
+.hm-foes .hm-unit.foe { bottom: auto; top: 0; height: 40.05cqw; display: flex; flex-direction: column; justify-content: flex-end; }
+.hm-battle:has(:is(.n2, .n3)) .hc.in-hand.lifted { transform: translate(var(--x), -5cqw) scale(1.32); }
+.hm-foes .body { position: absolute; left: 0; right: 0; top: 34.95cqw; } .hm-foes [data-tip] { pointer-events: auto; }
+.hm-foes.n2 .hm-unit { width: 18cqw; } .hm-foes.n3 .hm-unit { width: 14.4cqw; }
+.hm-foes:is(.n2, .n3) .hp { height: 2cqw; } .hm-foes:is(.n2, .n3) .hp > b { font-size: 1.35cqw; } .hm-foes:is(.n2, .n3) .shield { left: -1.7cqw; min-width: 3cqw; height: 3.4cqw; font-size: 1.6cqw; } .hm-foes:is(.n2, .n3) .sts { gap: .3cqw; justify-content: center; } .hm-foes:is(.n2, .n3) .sts strong { font-size: 1.25cqw; } .hm-foes:is(.n2, .n3) .st { height: 1.9cqw; font-size: 1.15cqw; padding: 0 .4cqw; } .hm-foes:is(.n2, .n3) .st b { font-size: 1.35cqw; }
+.game-frame .foe-hit { position: absolute; left: 4%; right: 4%; top: calc(var(--head, 8cqw) - 1cqw); bottom: 2cqw; border: 0; padding: 0; background: none; pointer-events: auto; } .n1 .foe-hit { display: none; }
+.hm-unit.gone { opacity: 0; transition: opacity .3s .25s; } .hm-unit.gone .foe-hit { display: none; }
+/* 瞄準框：四個角 */
+.aim-mark { display: none; position: absolute; left: 3%; right: 3%; top: calc(var(--head, 8cqw) - .4cqw); bottom: 4.6cqw; --k: #fff; background: linear-gradient(var(--k), var(--k)) 0 0, linear-gradient(var(--k), var(--k)) 0 0, linear-gradient(var(--k), var(--k)) 100% 0, linear-gradient(var(--k), var(--k)) 100% 0, linear-gradient(var(--k), var(--k)) 0 100%, linear-gradient(var(--k), var(--k)) 0 100%, linear-gradient(var(--k), var(--k)) 100% 100%, linear-gradient(var(--k), var(--k)) 100% 100%; background-size: 2.2cqw .5cqw, .5cqw 2.2cqw; background-repeat: no-repeat; filter: drop-shadow(0 0 0 var(--ink)) drop-shadow(.16cqw .16cqw 0 var(--ink)) drop-shadow(-.16cqw -.16cqw 0 var(--ink)); }
+.hm-unit.aimed .aim-mark { display: block; } .hm-unit.aimed .sts strong { background: var(--hero-red); }
 .hm-unit .hp { position: relative; height: 2.3cqw; background: #3b3640; border: .3cqw solid var(--ink); }
 .hm-unit .hp > :is(u, i) { position: absolute; left: 0; top: 0; bottom: 0; transition: width .16s; }
 .hm-unit .hp > i { background: var(--hero-red); } .hm-unit .hp > u { background: #ff9d95; }
@@ -48,9 +60,12 @@
 .st b { font: inherit; font-size: 1.6cqw; } .st i { font: inherit; }
 .st.burn { background: #ef3f2d; color: #fff; } .st.chill { background: linear-gradient(90deg, #74c8f7 var(--fill), #e9f7ff 0); } .st.str, .st.fstr { background: #ff8d7a; } .st.leak { background: var(--ink); color: #ff9d95; } .st.safe { background: var(--cobalt); color: #fff; }
 .aim-num { position: absolute; right: 0; top: -4.6cqw; color: #fff; font: 900 3.6cqw/1 var(--f); -webkit-text-stroke: .8cqw var(--ink); paint-order: stroke fill; white-space: nowrap; }
+.hm-foes:is(.n2, .n3) .aim-num { right: auto; left: 50%; top: calc(var(--head, 9cqw) - 34.95cqw + 3.4cqw); translate: -50% 0; z-index: 3; font-size: 3.4cqw; } .hm-foes:is(.n2, .n3) .aim-num.kill { font-size: 3.2cqw; }
 .aim-num.kill { color: #fff; font-size: 4.2cqw; }
 
-.hm-intent { position: absolute; z-index: 5; right: 2cqw; top: 7cqw; display: flex; flex-direction: column; gap: .5cqw; align-items: flex-end; }
+.hm-foes:is(.n2, .n3) .hm-intent { left: 50%; right: auto; top: max(8.4cqw, calc(var(--head, 9cqw) - 1.4cqw)); translate: -50% -100%; flex-flow: row wrap; justify-content: center; align-items: center; width: max-content; max-width: 17cqw; gap: .25cqw; } .hm-foes.n3 .hm-intent { max-width: 14.5cqw; }
+.hm-foes:is(.n2, .n3) .hm-intent b { font-size: 1.35cqw; padding: .4cqw .55cqw; } .hm-foes:is(.n2, .n3) .hm-intent b.hit { font-size: 2cqw; }
+.hm-intent { position: absolute; z-index: 5; right: -8.5cqw; top: 7cqw; display: flex; flex-direction: column; gap: .5cqw; align-items: flex-end; }
 .hm-intent small { color: #fff; font: 800 1.35cqw/1 var(--f); -webkit-text-stroke: .4cqw var(--ink); paint-order: stroke fill; }
 .hm-intent b { padding: .5cqw .9cqw; background: #fff; border: .28cqw solid var(--ink); font: 900 1.9cqw/1 var(--f); color: var(--ink); white-space: nowrap; }
 .hm-intent b.hit { background: var(--hero-red); color: #fff; font-size: 2.8cqw; } .hm-intent b.hit small { flex: none; display: inline; font-size: .7em; -webkit-text-stroke: 0; margin-left: .3cqw; }
@@ -62,6 +77,7 @@
 .pw.fire { animation: pw-fire .32s; } .pw.will { outline: .35cqw solid var(--pow-yellow); outline-offset: .1cqw; }
 @keyframes pw-fire { 25% { scale: 1.6; translate: 2.4cqw 0; filter: brightness(1.5); } }
 
+.hm-battle:has(.n2) .hm-chain { left: 43%; } .hm-battle:has(.n3) .hm-chain { left: 37%; }
 .hm-chain { position: absolute; z-index: 5; left: 50%; top: 5cqw; translate: -50% 0; display: flex; align-items: baseline; gap: 1cqw; color: #fff; font: 900 1.6cqw/1.1 var(--f); -webkit-text-stroke: .5cqw var(--ink); paint-order: stroke fill; white-space: nowrap; flex-direction: column; align-items: center; gap: .3cqw; }
 .hm-chain b { font: inherit; font-size: 1.7em; }
 .hm-chain .third { color: #ffe93d; } .hm-chain .extra { color: #b5f5e8; }
@@ -86,6 +102,8 @@
 .hm-pile b { font: 900 2.2cqw/1 var(--f); } .hm-pile small { font: 700 1.15cqw/1.2 var(--f); }
 .hm-pile.draw { left: 2.8cqw; background: #bcd1ff; } .hm-pile.disc { right: 3.6cqw; background: #e6ddca; } .hm-pile.fire { animation: hm-slam .2s; }
 .hm-end { position: absolute; z-index: 6; right: 1.8cqw; bottom: 9.4cqw; padding: 1.2cqw 1.3cqw; border: .4cqw solid var(--ink); background: #fff; color: var(--ink); font: 900 1.9cqw/1 var(--f); box-shadow: .4cqw .45cqw 0 var(--ink); }
+.hm-gone { position: absolute; z-index: 6; right: 10.4cqw; bottom: 1.4cqw; padding: .5cqw .6cqw; border: .22cqw solid var(--ink); background: #cfc7b6; color: var(--ink); font: 800 1.1cqw/1 var(--f); } .hm-gone[hidden] { display: none; }
+.hm-coach { position: absolute; z-index: 9; left: 50%; top: 17.5cqw; translate: -50% 0; margin: 0; max-width: 34cqw; padding: .9cqw 1.4cqw; background: #fffdf5; border: .35cqw solid var(--ink); box-shadow: .4cqw .45cqw 0 var(--ink); color: var(--ink); font: 800 1.7cqw/1.45 var(--f); text-align: center; text-wrap: balance; pointer-events: none; } .hm-coach[hidden] { display: none; } .hm-hand:has(.lifted) ~ .hm-coach { opacity: 0; }
 .hm-end.urge { background: var(--hero-red); color: #fff; animation: hm-urge .6s infinite alternate; } @keyframes hm-urge { to { scale: 1.07; } }
 
 /* ── 牌面 ── */
@@ -164,6 +182,7 @@
 .school-card .pics { position: absolute; inset: 0 0 5.4cqw 38%; display: flex; justify-content: flex-end; align-items: center; } .school-card img { width: 11.4cqw; height: 11.4cqw; object-fit: contain; filter: drop-shadow(.3cqw .35cqw 0 var(--ink)); margin-left: -2.4cqw; }
 .game-frame .school-card strong { position: absolute; left: 1.4cqw; top: 1.4cqw; font: 900 3.4cqw/1 var(--f); color: #fff; letter-spacing: 0; -webkit-text-stroke: .7cqw var(--ink); paint-order: stroke fill; text-shadow: none; }
 .loop { position: absolute; inset: auto 0 0; display: flex; background: #fffdf5; border-top: .4cqw solid var(--ink); } .game-frame .loop i { flex: 1 1 auto; position: relative; padding: 1.2cqw .3cqw; text-align: center; color: var(--ink); font: 900 1.55cqw/1.2 var(--f); white-space: nowrap; } .loop i + i::before { content: ""; position: absolute; left: -.5cqw; top: 50%; translate: 0 -50%; border: .75cqw solid transparent; border-left-color: var(--hero-red); border-right: 0; }
+.heat { display: flex; flex-wrap: wrap; gap: .5cqw; margin-top: .8cqw; } .heat button { padding: .5cqw 1cqw; border: .26cqw solid var(--ink); background: #fff; color: var(--ink); font: 800 1.4cqw/1 var(--f); } .heat [aria-pressed="true"] { background: var(--ink); color: var(--pow-yellow); }
 .school-card:hover { transform: translateY(-.4cqw); }
 
 .deck-grid { display: grid; grid-template-columns: repeat(auto-fill, 14cqw); gap: 1.6cqw 1.5cqw; justify-content: center; padding: .4cqw 0 2cqw; } .deck-grid .hc.big { width: 14cqw; height: 19.25cqw; box-shadow: .35cqw .4cqw 0 var(--ink); } .deck-grid [aria-pressed="true"] { outline: .6cqw solid var(--hero-red); outline-offset: .2cqw; }

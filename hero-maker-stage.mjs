@@ -181,15 +181,26 @@ export function mountBattleArena(viewport, heroAppearance) {
   camera.position.set(0, 0, 20);
   camera.lookAt(0, 0, 0);
 
-  const HOME = 2.1;
+  // 站位：英雄在左；怪人 1～3 隻往右排，隻數越多站得越開
+  const HERO_HOME = [-2.1, -2.75, -3.05], FOE_HOME = [[2.1], [1.05, 3.05], [0.35, 1.95, 3.5]];
   function fighter(avatar, side) {
     scene.add(avatar.root);
-    return { avatar, side, parts: {}, shadow: blobShadow(scene), action: null, t: 0, pose: "idle", x: side * HOME, ko: 0, state: "idle" };
+    return { avatar, side, home: side * 2.1, size: 1, goal: null, parts: {}, shadow: blobShadow(scene), action: null, t: 0, pose: "idle", x: side * 2.1, ko: 0, state: "idle" };
   }
   const hero = fighter(createRigHero(), -1);
   hero.parts = heroAppearance;
-  let enemy = fighter(createRigHero({ palette: VILLAIN_PALETTES[0] }), 1);
-  const enemyCache = new Map([[0, enemy.avatar]]);
+  const enemies = [], enemyCache = new Map();
+  let foes = [];                                               // 這一場站在台上的怪人
+  // 同一個配色可能同時站兩隻，所以連第幾隻一起當鑰匙
+  function enemyAt(slot, index) {
+    const key = `${slot}:${index}`;
+    if (!enemyCache.has(key)) enemyCache.set(key, createRigHero({ palette: VILLAIN_PALETTES[index] }));
+    if (!enemies[slot]) enemies[slot] = fighter(enemyCache.get(key), 1);
+    else { scene.remove(enemies[slot].avatar.root); enemies[slot].avatar = enemyCache.get(key); scene.add(enemies[slot].avatar.root); }
+    return enemies[slot];
+  }
+  const unitOf = who => who === "hero" ? hero : foes[typeof who === "number" ? who : 0];
+  const rival = unit => unit === hero ? (unit.goal?.state === "lose" ? null : unit.goal) ?? foes.find(foe => foe.state !== "lose") ?? foes[0] : hero;
   const impact = impactSprite();
   scene.add(impact.sprite);
   let impactTime = 9, shake = 0, wordIndex = 0, width = 0, height = 0, viewHalf = 3.4, listener = null;
@@ -205,14 +216,14 @@ export function mountBattleArena(viewport, heroAppearance) {
   }
 
   function animate(unit, other, time, dt) {
-    let x = unit.side * HOME, pose = "idle", lean = 0, y = 0;
+    let x = unit.home, pose = "idle", lean = 0, y = 0;
     if (unit.action) {
       unit.t += dt;
       const { type } = unit.action;
       if (type === "attack") {
-        const reachX = other.side * HOME - other.side * 1.9;   // 停在一臂半之外：拳頭碰得到，兩個人的頭和身體不疊在一起
+        const reachX = other.home - other.side * 1.9;   // 停在一臂半之外：拳頭碰得到，兩個人的頭和身體不疊在一起
         const go = unit.t < 0.13 ? unit.t / 0.13 : unit.t < 0.36 ? 1 : Math.max(0, 1 - (unit.t - 0.36) / 0.2);
-        x = THREE.MathUtils.lerp(unit.side * HOME, reachX, go * go * (3 - 2 * go));
+        x = THREE.MathUtils.lerp(unit.home, reachX, go * go * (3 - 2 * go));
         y = Math.sin(Math.min(unit.t / 0.36, 1) * Math.PI) * 0.25;
         pose = unit.t < 0.42 ? unit.action.pose : "idle";
         if (!unit.action.landed && unit.t >= 0.13) {
@@ -227,14 +238,14 @@ export function mountBattleArena(viewport, heroAppearance) {
         if (unit.t > 0.58) unit.action = null;
       } else if (type === "hit") {
         const k = Math.max(0, 1 - unit.t / 0.4);
-        x = unit.side * (HOME + 0.45 * Math.sin(k * Math.PI));
+        x = unit.home + unit.side * 0.45 * Math.sin(k * Math.PI);
         lean = unit.side * 0.2 * k;
         pose = "hurt";
         if (unit.t > 0.4) unit.action = null;
       } else if (type === "flurry") {                          // 衝過去站定連打，打完才退回來
-        const { hold } = unit.action, reachX = other.side * HOME - other.side * 1.75;
+        const { hold } = unit.action, reachX = other.home - other.side * 1.75;
         const go = unit.t < 0.1 ? unit.t / 0.1 : unit.t < hold ? 1 : Math.max(0, 1 - (unit.t - hold) / 0.18);
-        x = THREE.MathUtils.lerp(unit.side * HOME, reachX, go * go * (3 - 2 * go));
+        x = THREE.MathUtils.lerp(unit.home, reachX, go * go * (3 - 2 * go));
         const beat = Math.floor(unit.t / 0.17);
         pose = unit.t < hold ? (beat % 2 ? "raise" : "cross") : "idle";
         if (unit.t > hold + 0.2) unit.action = null;
@@ -244,7 +255,7 @@ export function mountBattleArena(viewport, heroAppearance) {
         if (unit.t > 0.4) unit.action = null;
       } else if (type === "dodge") {
         const k = Math.sin(Math.min(unit.t / 0.4, 1) * Math.PI);
-        x = unit.side * (HOME + 0.7 * k);
+        x = unit.home + unit.side * 0.7 * k;
         y = 0.35 * k;
         if (unit.t > 0.4) unit.action = null;
       }
@@ -253,26 +264,33 @@ export function mountBattleArena(viewport, heroAppearance) {
     if (unit.state === "lose") pose = "ko";
     unit.x = x;
     const root = unit.avatar.root;
-    root.position.set(x, y, unit.side * -0.2);
+    root.position.set(x, y, unit.side * -0.2 - (unit.depth ?? 0));
+    root.scale.setScalar(unit.size);
     root.rotation.set(0, -unit.side * 0.95, lean);
     if (unit.frozen) {                                         // 結凍：動作停在這一格，只剩發抖
       root.position.x += Math.sin(time * 70) * 0.012;
       unit.avatar.update(unit.parts, unit.frozen, 0, "hurt");
-    } else unit.avatar.update(unit.parts, time + (unit.side > 0 ? 1.7 : 0), dt, pose);
+    } else unit.avatar.update(unit.parts, time + (unit.side > 0 ? 1.7 + (unit.depth ?? 0) * 5 : 0), dt, pose);
+    if (unit.fade > 0) {                                       // 旁邊還有別隻：倒下後縮掉，讓出位置
+      unit.fade -= dt * 1.5;
+      const left = Math.max(0, Math.min(1, unit.fade * 2));
+      root.scale.setScalar(Math.max(.001, unit.size * left));
+      if (unit.fade <= 0) root.visible = unit.shadow.visible = false;
+    }
     unit.avatar.bounds.getSize(size);
     unit.shadow.position.x = x;
-    unit.shadow.scale.set(Math.max(0.7, size.x * 0.45), 0.42, 1);
+    unit.shadow.scale.set(Math.max(0.7 * unit.size, size.x * 0.45), 0.42, 1);
   }
 
   const runner = loop((time, dt) => {
-    animate(hero, enemy, time, dt);
-    animate(enemy, hero, time, dt);
+    if (foes.length) animate(hero, rival(hero), time, dt);
+    for (const foe of foes) animate(foe, hero, time, dt);
     const w = viewport.clientWidth, h = viewport.clientHeight;
     if (!w || !h) return;
     if (w !== width || h !== height) { width = w; height = h; renderer.setSize(w, h, false); }
     const aspect = w / h;
-    const tall = Math.max(hero.avatar.bounds.max.y, enemy.avatar.bounds.max.y, 2.6) + 0.6;
-    viewHalf = THREE.MathUtils.damp(viewHalf, Math.max(tall / 2, (HOME + 2.3) / aspect), 6, dt);
+    const tall = Math.max(hero.avatar.bounds.max.y, ...foes.map(foe => foe.avatar.bounds.max.y * foe.size + (foes.length > 1 ? .5 : 0)), 2.6) + 0.6;
+    viewHalf = THREE.MathUtils.damp(viewHalf, Math.max(tall / 2, 4.4 / aspect), 6, dt);
     impactTime += dt;
     shake *= Math.exp(-dt * 14);
     if (impact.sprite.visible) {
@@ -290,41 +308,41 @@ export function mountBattleArena(viewport, heroAppearance) {
 
   return {
     setActive(next) { width = 0; runner.setActive(next); },
+    ready: () => width > 0 && foes.length > 0,
     update(next) { hero.parts = next; },
-    setEnemy(parts, paletteIndex = 0) {
-      const index = ((paletteIndex % VILLAIN_PALETTES.length) + VILLAIN_PALETTES.length) % VILLAIN_PALETTES.length;
-      if (!enemyCache.has(index)) enemyCache.set(index, createRigHero({ palette: VILLAIN_PALETTES[index] }));
-      scene.remove(enemy.avatar.root);
-      enemy.avatar = enemyCache.get(index);
-      scene.add(enemy.avatar.root);
-      enemy.parts = parts;
-      enemy.action = null;
-      enemy.state = "idle";
-      enemy.avatar.update(parts, 0, 0, "idle");
+    // list：[{ parts, palette, size }]，照順序從左排到右
+    setEnemies(list) {
+      hero.home = HERO_HOME[list.length - 1]; hero.goal = null;
+      foes = list.map(({ parts, palette = 0, size: scale = 1 }, slot) => {
+        const foe = enemyAt(slot, palette % VILLAIN_PALETTES.length);
+        Object.assign(foe, { parts, size: scale, home: FOE_HOME[list.length - 1][slot], depth: list.length > 1 ? slot % 2 * 0.8 : 0, action: null, state: "idle", frozen: 0, fade: 0 });
+        foe.avatar.root.visible = true;
+        foe.avatar.update(parts, 0, 0, "idle");
+        return foe;
+      });
+      enemies.forEach((foe, slot) => { foe.avatar.root.visible = foe.shadow.visible = slot < list.length; });
     },
-    heroAttack(pose = "cross", hits = true) { hero.action = { type: "attack", pose, hits }; hero.t = 0; },
-    enemyAttack(hits = true, pose = "cross") {
-      enemy.action = { type: "attack", pose, hits };
-      enemy.t = 0;
-      if (!hits) { hero.action = { type: "dodge" }; hero.t = 0; }
-    },
+    aim(index) { hero.goal = foes[index] ?? null; },
     flurry(who, hold = 0.3) {
-      const unit = who === "hero" ? hero : enemy;
+      const unit = unitOf(who);
+      if (!unit) return;
       if (unit.action?.type === "flurry") { unit.action.hold = Math.max(unit.action.hold, Math.min(unit.t, unit.action.hold) + hold); return; }
       unit.action = { type: "flurry", hold }; unit.t = 0;
     },
-    cast(who, pose = "victory") { const unit = who === "hero" ? hero : enemy; if (unit.action?.type !== "flurry") { unit.action = { type: "cast", pose }; unit.t = 0; } },
+    cast(who, pose = "victory") { const unit = unitOf(who); if (unit && unit.action?.type !== "flurry") { unit.action = { type: "cast", pose }; unit.t = 0; } },
     hurt(who, power = 1) {
-      const unit = who === "hero" ? hero : enemy;
-      if (unit.action?.type !== "flurry") { unit.action = { type: "hit" }; unit.t = 0; }
+      const unit = unitOf(who);
+      if (!unit) return;
+      if (unit.action?.type !== "flurry" && unit.state !== "lose") { unit.action = { type: "hit" }; unit.t = 0; }
       shake = Math.min(2.4, shake + power);
     },
-    freeze(on) { enemy.frozen = on ? 3 : 0; enemy.action = null; },
-    finish(victory) { hero.state = victory ? "win" : "lose"; enemy.state = victory ? "lose" : "win"; },
-    reset() { hero.state = enemy.state = "idle"; hero.action = enemy.action = null; enemy.frozen = 0; },
+    freeze(who, on) { const unit = unitOf(who); if (unit) { unit.frozen = on ? 3 : 0; unit.action = null; } },
+    down(who, stay = false) { const unit = unitOf(who); if (unit) { unit.state = "lose"; unit.action = null; unit.frozen = 0; unit.fade = stay ? 0 : 1; } },
+    finish(victory) { hero.state = victory ? "win" : "lose"; for (const foe of foes) if (foe.state !== "lose") foe.state = victory ? "lose" : "win"; },
+    reset() { hero.state = "idle"; hero.action = null; for (const foe of foes) Object.assign(foe, { state: "idle", action: null, frozen: 0 }); },
     onImpact(handler) { listener = handler; },
     screenPoint(who) {
-      const unit = who === "hero" ? hero : enemy;
+      const unit = unitOf(who);
       const head = unit.avatar.bones.Head.getWorldPosition(new THREE.Vector3());
       const chest = unit.avatar.bones.spine_03.getWorldPosition(new THREE.Vector3());
       const point = head.setY(head.y + (head.y - chest.y) * 2.1).project(camera);
@@ -332,10 +350,10 @@ export function mountBattleArena(viewport, heroAppearance) {
     },
     // 身體中間和腳底的位置（站在原位時）：打擊從中間炸開，火和冰從腳底長
     bodyPoint(who) {
-      const unit = who === "hero" ? hero : enemy;
+      const unit = unitOf(who);
       const waist = unit.avatar.bones.spine_01.getWorldPosition(new THREE.Vector3());
-      const at = y => { const point = new THREE.Vector3(unit.side * HOME, y, 0).project(camera); return [(point.x + 1) / 2, (1 - point.y) / 2]; };
-      return { waist: at(unit.state === "lose" ? 1 : waist.y + 0.25), feet: at(0) };
+      const at = y => { const point = new THREE.Vector3(unit.home, y, 0).project(camera); return [(point.x + 1) / 2, (1 - point.y) / 2]; };
+      return { waist: at(unit.state === "lose" ? 1 : waist.y + 0.25), feet: at(0), top: at(unit.state === "lose" ? 2 : unit.avatar.bounds.max.y * unit.size) };
     },
     setPose() {}, setBaseline() {}, setAngle() {},
   };

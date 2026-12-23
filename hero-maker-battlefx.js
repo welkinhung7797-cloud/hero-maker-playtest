@@ -6,9 +6,9 @@
   const rand = (low, high) => low + Math.random() * (high - low), calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   function mount(canvas) {
     const ctx = canvas.getContext("2d");
-    let items = [], on = false, last = 0, W = 0, H = 0, u = 1, burn = 0, frost = 0, armor = 0, aura = 0, frozen = false, time = 0;
-    const show = { burn: 0, frost: 0, armor: 0, aura: 0 }, spots = { foe: [.72, .5], hero: [.28, .5] }, feet = { foe: [.72, .84], hero: [.28, .84] };
-    const at = who => [spots[who][0] * W, spots[who][1] * H];
+    let items = [], on = false, last = 0, W = 0, H = 0, u = 1, armor = 0, aura = 0, time = 0, target = 0, foes = [];
+    const show = { armor: 0, aura: 0 }, spots = { hero: [.28, .5], foes: [[.72, .5]] }, feet = { hero: [.28, .84], foes: [[.72, .84]] };
+    const at = who => { const [x, y] = who === "hero" ? spots.hero : spots.foes[target] ?? spots.foes[0]; return [x * W, y * H]; };
     function poly(points, fill, line = 3) {
       ctx.beginPath();
       points.forEach(([x, y], i) => ctx[i ? "lineTo" : "moveTo"](x, y));
@@ -65,27 +65,32 @@
       W = canvas.width; H = canvas.height; u = W / 1280;
       api.onFrame?.();
       const ease = 1 - Math.exp(-dt * 9);
-      show.burn += (burn - show.burn) * ease; show.frost += (frost - show.frost) * ease; show.armor += (armor - show.armor) * ease; show.aura += (aura - show.aura) * ease;
-      const [fx, fy] = at("foe"), [hx, hy] = at("hero"), footY = feet.foe[1] * H, tall = Math.max(1, (footY - fy) / 128);   // tall：身高換算成畫布單位
+      for (const foe of foes) { foe.burn += (foe.to.burn - foe.burn) * ease; foe.frost += (foe.to.chill - foe.frost) * ease; }
+      show.armor += (armor - show.armor) * ease; show.aura += (aura - show.aura) * ease;
+      const [hx, hy] = at("hero");
       // 力量：英雄腳邊往外炸的氣勢線，力量越高越長
       if (show.aura > .4) for (let i = 0; i < 12; i++) { const a = -Math.PI * (i + .5) / 12, beat = .75 + .25 * Math.sin(time * 14 + i * 2.4), long = Math.min(150, 34 + show.aura * 10) * u * beat, r = 118 * u, c = Math.cos(a), s = Math.sin(a), ww = 8 * u; ctx.globalAlpha = .9; poly([[hx + c * r - s * ww, hy + s * r + c * ww], [hx + c * (r + long), hy + s * (r + long)], [hx + c * r + s * ww, hy + s * r - c * ww]], "#ff5a4a", 2); }
       ctx.globalAlpha = 1;
       // 擋：繞著英雄轉的石板，擋越高越多塊
       const plates = Math.min(9, Math.ceil(show.armor / 5 - .1));
       for (let i = 0; i < plates; i++) { const a = time * .9 + i / plates * TAU, x = hx + Math.cos(a) * 118 * u, y = hy + 40 * u + Math.sin(a) * 34 * u, s = (15 + Math.min(10, show.armor * .2)) * u; poly([[x - s, y - s * .7], [x + s * .2, y - s], [x + s, y - s * .2], [x + s * .6, y + s * .9], [x - s * .8, y + s * .6]], i % 2 ? "#c98a48" : "#e0b877"); }
-      // 燃燒：怪人腳邊的火，數字越大火越多越高
-      if (show.burn > .3) { const count = Math.min(9, 2 + Math.floor(show.burn / 3)), size = Math.min(92, 20 + show.burn * 2.6) * u; for (let i = 0; i < count; i++) { const t = count > 1 ? i / (count - 1) * 2 - 1 : 0; flame(fx + t * 100 * u, footY + 4 * u + (1 - t * t) * 12 * u, size * (.72 + .28 * Math.sin(i * 2.1 + 1)), i * 1.9); } }
-      // 冰霜：從腳往上長的冰晶；結凍就整個人包住
-      if (show.frost > .3 && !frozen) { const count = Math.min(8, 1 + Math.ceil(show.frost)); for (let i = 0; i < count; i++) { const t = count > 1 ? i / (count - 1) * 2 - 1 : 0; crystal(fx + t * 96 * u, footY + (1 - t * t) * 12 * u, 13 * u, (22 + show.frost * 7 * (1 - Math.abs(t) * .4)) * u, t * .4); } }
-      if (frozen) { ctx.globalAlpha = .62; const s = 128 * tall; poly([[fx - s * .8, fy + s], [fx - s, fy - s * .3], [fx - s * .55, fy - s * 1.35], [fx + s * .1, fy - s * 1.62], [fx + s * .7, fy - s * 1.2], [fx + s, fy - s * .1], [fx + s * .82, fy + s]], "#9ce1ff", 6); ctx.globalAlpha = .85; poly([[fx - s * .62, fy + s * .5], [fx - s * .74, fy - s * .3], [fx - s * .4, fy - s * 1.1], [fx - s * .22, fy - s * .4]], "#ffffff", 0); poly([[fx + s * .42, fy + s * .7], [fx + s * .62, fy - s * .1], [fx + s * .7, fy + s * .5]], "#ffffff", 0); ctx.globalAlpha = 1; }
+      // 每隻怪人身上的狀態：燃燒是腳邊的火，冰凍是從腳往上長的冰晶，結凍就整個人包住
+      foes.forEach((foe, index) => {
+        if (foe.to.hp <= 0 || !spots.foes[index] || !feet.foes[index]) return;
+        const fx = spots.foes[index][0] * W, fy = spots.foes[index][1] * H, footY = feet.foes[index][1] * H, wide = foes.length > 1 ? .66 : 1, tall = Math.max(.7 * u, (footY - fy) / 128);
+        if (foe.burn > .3) { const count = Math.min(wide < 1 ? 6 : 9, 2 + Math.floor(foe.burn / 3)), size = Math.min(92, 20 + foe.burn * 2.6) * u * (wide < 1 ? .85 : 1); for (let i = 0; i < count; i++) { const t = count > 1 ? i / (count - 1) * 2 - 1 : 0; flame(fx + t * 100 * wide * u, footY + 4 * u + (1 - t * t) * 12 * u, size * (.72 + .28 * Math.sin(i * 2.1 + 1)), i * 1.9 + index); } }
+        if (foe.frost > .3 && !foe.to.frozen) { const count = Math.min(8, 1 + Math.ceil(foe.frost)); for (let i = 0; i < count; i++) { const t = count > 1 ? i / (count - 1) * 2 - 1 : 0; crystal(fx + t * 96 * wide * u, footY + (1 - t * t) * 12 * u, 13 * u, (22 + foe.frost * 7 * (1 - Math.abs(t) * .4)) * u, t * .4); } }
+        if (foe.to.frozen) { ctx.globalAlpha = .62; const s = 128 * tall, w = s * (wide < 1 ? .72 : 1); poly([[fx - w * .8, fy + s], [fx - w, fy - s * .3], [fx - w * .55, fy - s * 1.35], [fx + w * .1, fy - s * 1.62], [fx + w * .7, fy - s * 1.2], [fx + w, fy - s * .1], [fx + w * .82, fy + s]], "#9ce1ff", 6); ctx.globalAlpha = .85; poly([[fx - w * .62, fy + s * .5], [fx - w * .74, fy - s * .3], [fx - w * .4, fy - s * 1.1], [fx - w * .22, fy - s * .4]], "#ffffff", 0); poly([[fx + w * .42, fy + s * .7], [fx + w * .62, fy - s * .1], [fx + w * .7, fy + s * .5]], "#ffffff", 0); ctx.globalAlpha = 1; }
+      });
       items = items.filter(p => (p.age += dt) < p.life);
       for (const p of items) { p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; ctx.save(); if (p.age >= 0) DRAW[p.kind](p, p.age / p.life); ctx.restore(); }
     }
     const later = (ms, run) => setTimeout(run, ms);
     const api = {
       setActive(next) { if (next && !on) { on = true; last = performance.now(); requestAnimationFrame(frame); } on = next; if (!next) items = []; },
-      spots, feet, clear() { items = []; frozen = false; Object.assign(show, { burn: 0, frost: 0, armor: 0, aura: 0 }); },
-      level(state) { burn = state.burn; frost = state.chill; frozen = state.frozen; armor = state.hb; aura = state.str; },
+      spots, feet, tops: [], clear() { items = []; foes = []; Object.assign(show, { armor: 0, aura: 0 }); },
+      aim(index) { target = index; },
+      level(state) { foes = state.foes.map((to, i) => ({ burn: foes[i]?.burn ?? 0, frost: foes[i]?.frost ?? 0, to })); armor = state.hb; aura = state.str; },
       punch(power = 1, who = "foe") {
         const [x0, y0] = at(who), x = x0 + rand(-46, 46) * u, y = y0 + rand(-66, 30) * u, s = Math.min(170, 46 + power * 4) * u;
         add("star", .3, { x, y, size: s, spikes: 9, turn: rand(0, 1), fill: who === "foe" ? "#ffcf1f" : "#e3262e", core: "#fffdf5" });
@@ -103,7 +108,10 @@
       steam(n = 10) { api.burst(n); api.freeze(); },
       shield(n = 5) { const [x, y] = at("hero"); add("wall", .42, { x, y, size: Math.min(130, 62 + n * 2) * u, fill: "#3f7bff" }); },
       muscle(n = 1) { const [x, y] = at("hero"); add("ring", .45, { x, y, r0: 60 * u, r1: 260 * u, w: 22 * u, fill: "#ff5a4a" }); for (let i = 0; i < 12; i++) add("line", .4, { x, y, a: i / 12 * TAU, r0: 80 * u, r1: (190 + n * 12) * u, w: 11 * u, fill: "#ffcf1f" }); },
-      ko() { const [x, y] = at("foe"); for (let i = 0; i < 4; i++) later(i * 110, () => { api.punch(26 + i * 6); add("ring", .5, { x, y, r0: 60 * u, r1: (260 + i * 110) * u, w: 24 * u, fill: i % 2 ? "#ffcf1f" : "#fffdf5" }); }); },
+      // 火從倒下的那隻跳到下一隻
+      leap(from) { const a = spots.foes[from], b = spots.foes[target]; if (!a || !b || calm()) return; for (let i = 0; i < 9; i++) add("flame", .45, { x: a[0] * W + rand(-30, 30) * u, y: a[1] * H + rand(-20, 60) * u, vx: (b[0] - a[0]) * W / .42, vy: -520 * u, g: 2400 * u, size: rand(24, 40) * u, phase: rand(0, 9) }); },
+      down() { const [x, y] = at("foe"); add("star", .4, { x, y, size: 150 * u, spikes: 11, turn: rand(0, 1), fill: "#ffcf1f", core: "#fffdf5" }); add("ring", .45, { x, y, r0: 50 * u, r1: 260 * u, w: 22 * u, fill: "#fffdf5" }); },
+      ko() { const mine = target, [x, y] = at("foe"); for (let i = 0; i < 4; i++) later(i * 110, () => { target = mine; api.punch(26 + i * 6); add("ring", .5, { x, y, r0: 60 * u, r1: (260 + i * 110) * u, w: 24 * u, fill: i % 2 ? "#ffcf1f" : "#fffdf5" }); }); },
     };
     return api;
   }
