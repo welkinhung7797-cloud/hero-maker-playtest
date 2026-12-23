@@ -291,7 +291,7 @@ export function mountBattleArena(viewport, heroAppearance) {
     if (!w || !h) return;
     if (w !== width || h !== height) { width = w; height = h; renderer.setSize(w, h, false); }
     const aspect = w / h;
-    const tall = Math.max(hero.avatar.bounds.max.y, ...foes.map(foe => foe.avatar.bounds.max.y * foe.size + (foes.length > 1 ? .5 : 0)), 2.6) + 0.6;
+    const tall = Math.max(hero.avatar.bounds.max.y + (hero.parts.physique?.stage === 3 ? .4 : 0), ...foes.map(foe => foe.avatar.bounds.max.y * foe.size + (foes.length > 1 ? .5 : 0)), 2.6) + 0.6;
     viewHalf = THREE.MathUtils.damp(viewHalf, Math.max(tall / 2, 4.4 / aspect), 6, dt);
     impactTime += dt;
     shake *= Math.exp(-dt * 14);

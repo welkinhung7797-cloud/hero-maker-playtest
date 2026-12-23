@@ -24,6 +24,10 @@ export const COVER_LOOK = {
   sandstorm:    { sky: "#ffcf6b", ray: "#e0983c", dot: "#8a5a24", pop: "#fff6dd", shot: "punch" },
   storm:        { sky: "#4ebac2", ray: "#2a7f9c", dot: "#26346e", pop: "#fff36a", shot: "leap" },
   muscle:       { sky: "#ff5a4a", ray: "#e3262e", dot: "#8f1410", pop: "#ffe96a", shot: "punch", form: "steam" },
+  claw:         { sky: "#ff5a3c", ray: "#c4161c", dot: "#2a0a10", pop: "#ffffff", shot: "claw", form: "explosion" },
+  wild:         { sky: "#ffcf1f", ray: "#e3262e", dot: "#2a0a10", pop: "#fffdf5", shot: "wild", form: "explosion" },
+  palm:         { sky: "#9fe8ff", ray: "#3f8bff", dot: "#123a9c", pop: "#ffffff", shot: "palm", form: "steam" },
+  mech:         { sky: "#2f6bea", ray: "#16389c", dot: "#0a1740", pop: "#8ff6ff", shot: "mech", form: "plasma" },
   magnetism:    { sky: "#ff6b86", ray: "#c8305c", dot: "#423f83", pop: "#b9f1fa", shot: "punch" },
 };
 // 每種鏡頭：動作、動作停在哪一格、身體轉向、鏡頭位置與看的點
@@ -31,6 +35,11 @@ const SHOTS = {
   punch:  { pose: "cross", t: .3, turn: [0, .1, -.06], cam: [.42, .95, 2.05], look: [-.02, 1.42, 0], fov: 58 },
   strike: { pose: "raise", t: .24, turn: [0, -.1, .1], cam: [-.4, .85, 2.05], look: [.0, 1.42, 0], fov: 58 },
   slam:   { pose: "reach", t: .6, turn: [0, .1, .1], cam: [.3, .8, 2.15], look: [-.02, 1.28, 0], fov: 58 },
+  claw:   { pose: "victory", t: 1.6, turn: [0, .15, 0], cam: [.3, 1.5, 3.5], look: [0, 1.45, 0], fov: 50 },
+  gear:   { pose: "victory", t: 1.2, turn: [0, .15, 0], cam: [.3, 1.1, 2.9], look: [0, 1.3, 0], fov: 50 },
+  wild:   { pose: "victory", t: .8, turn: [0, .2, 0], cam: [.2, .9, 3.5], look: [0, 1.45, 0], fov: 52 },
+  palm:   { pose: "cross", t: .3, turn: [0, .25, 0], cam: [.5, 1.2, 3.4], look: [0, 1.6, 0], fov: 50 },
+  mech:   { pose: "idle", t: 0, turn: [0, .3, 0], cam: [.2, .7, 3.7], look: [0, 1.62, 0], fov: 52 },
   leap:   { pose: "victory", t: 2, turn: [.1, .25, .2], cam: [.25, .6, 2.15], look: [-.12, 1.36, 0], fov: 58 },
 };
 // 背後那排屬性：x、y、z、外傾、大小
@@ -112,12 +121,14 @@ function outline(target, image, color, width) {
 // 回傳兩層圖：back 是整張背景，hero 是去背的英雄，卡片用 CSS 疊起來才有前後景深
 export function renderCover(element, appearance, effects, override = {}) {
   const { renderer, front, behind, hero, camera } = studio();
-  const look = COVER_LOOK[element], shot = { ...SHOTS[look.shot], ...override };
+  const { form, stage } = appearance.physique ?? {}, look = COVER_LOOK[element];
+  const own = stage && !["claw", "wild", "palm", "mech"].includes(look.shot) ? { claw: ["", "gear", "claw", "wild"], mech: ["", "gear", "palm", "mech"] }[form]?.[stage] : null;   // 變身後體型不同，換一套鏡頭才不會切到頭
+  const shot = { ...SHOTS[own ?? look.shot], ...override };
   const seed = [...element].reduce((sum, letter) => sum + letter.charCodeAt(0), 0) % 17;
   const dressed = setElement(appearance, element, effects);
   hero.root.rotation.set(...shot.turn);
   for (let i = 0; i < 24; i += 1) hero.update(dressed, kit.clock + i / 60, 1 / 60, "idle");
-  for (let i = 0, count = Math.round(shot.t * 60); i < count; i += 1) hero.update(dressed, kit.clock + 1 + i / 60, 1 / 60, shot.pose);
+  for (let i = 0, count = Math.round(shot.t * 60); i < count; i += 1) hero.update(dressed, kit.clock + 1 + i / 60, 1 / 60, shot.pose, { beam: true });
   camera.position.set(...shot.cam);
   camera.fov = shot.fov;
   camera.lookAt(...shot.look);
@@ -195,6 +206,21 @@ export function renderBust(appearance, palette = null, mood = "", extras = []) {
     const nudge = { yell: -53, grin: -12 }[mood] ?? -30;
     for (const key of extras) key === "scarf" ? EXTRAS.scarf(ctx, (spot.x + 1) / 2 * W + nudge - 14, (1 - spot.y) / 2 * H + 4, 30) : EXTRAS[key](ctx, (spot.x + 1) / 2 * W + nudge, (1 - spot.y) / 2 * H + 4, 24);
   }
+  return figure.toDataURL("image/webp", .9);
+}
+
+// 全身照：變身畫面、選目標、成長表用；tall 是畫面高度等於幾公尺
+export function renderFigure(appearance, pose = "idle", t = 0, turn = .35, tall = 3.5) {
+  const { renderer, front, hero } = studio(), camera = new THREE.OrthographicCamera(-tall * W / H / 2, tall * W / H / 2, tall / 2, -tall / 2, .05, 60);
+  hero.root.rotation.set(0, turn, 0);
+  for (let i = 0; i < 24; i += 1) hero.update(appearance, kit.clock + i / 60, 1 / 60, "idle");
+  for (let i = 0, count = Math.round(t * 60); i < count; i += 1) hero.update(appearance, kit.clock + 1 + i / 60, 1 / 60, pose);
+  camera.position.set(0, tall / 2 - .12, 8); camera.lookAt(0, tall / 2 - .12, 0);
+  const [figure, ctx] = canvas();
+  renderer.render(front, camera);
+  outline(ctx, renderer.domElement, INK, 7);
+  outline(ctx, renderer.domElement, "#fffaf0", 4);
+  ctx.drawImage(renderer.domElement, 0, 0, W, H);
   return figure.toDataURL("image/webp", .9);
 }
 

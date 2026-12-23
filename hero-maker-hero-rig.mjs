@@ -3,6 +3,7 @@ import { GLTFLoader } from "./assets/vendor/three-r160/GLTFLoader.js";
 import { clone as cloneSkinned } from "./assets/vendor/three-r160/SkeletonUtils.js";
 import { makeHead, drawFace, toon, toonRamp, piece, GEO, INK, INK_FINE, HERO_PALETTE } from "./hero-maker-hero-cel.mjs";
 import { createCartoonFire, ELEMENT_FORMS } from "./hero-maker-cartoon-fire.mjs";
+import { shapeOf, clipFor, drawFormFace, createGear, FORM_SUIT } from "./hero-maker-forms.mjs";
 
 const clamp = THREE.MathUtils.clamp;
 const MODEL = "./assets/models/quaternius/Superhero_Male_FullBody.gltf";
@@ -14,7 +15,7 @@ const POSE_CLIP = {
   idle: "Idle_Loop", cross: "Punch_Cross", raise: "Punch_Jab", reach: "Sword_Attack", hurt: "Hit_Chest",
   victory: "Dance_Loop", eat: "Idle_Talking_Loop", ko: "Death01",
 };
-const ONCE = new Set(["Punch_Cross", "Punch_Jab", "Sword_Attack", "Hit_Chest", "Death01"]);
+const ONCE = new Set(["Spell_Simple_Shoot", "Punch_Cross", "Punch_Jab", "Sword_Attack", "Hit_Chest", "Death01"]);
 
 const ELEMENT_HAIR = {
   fire: [[0, 0.2, -0.05, 1.1, 0, 0], [0.28, 0.14, -0.05, 0.8, 0, -0.45], [-0.28, 0.14, -0.05, 0.8, 0, 0.45], [0, 0.12, -0.32, 0.85, -0.5, 0], [0, 0.22, 0.2, 0.5, 0.45, 0]],
@@ -85,7 +86,7 @@ const ZONE_GLSL = /* glsl */`
   uniform vec3 uPelvis, uUp, uRight, uForward;
   uniform float uTorso, uReach, uNeck, uChest, uKnee, uAnkle, uElbow, uShoulder, uHip;
   uniform vec3 cSkin, cSuit, cSecond, cGlove, cBoot, cTrunks, cTrim, cEmblem, cEmblemMark;
-  uniform float uTier, uAcademy, uBelly, uTime, uEmblemShape;
+  uniform float uTier, uAcademy, uBelly, uTime, uEmblemShape, uForm;
   bool emblemMark(vec2 q) {
     int shape = int(uEmblemShape + 0.5);
     if (shape == 1) {
@@ -121,6 +122,28 @@ const ZONE_GLSL = /* glsl */`
     bool leg = h < -0.02;
     vec3 col = cSuit;
     if (h > uNeck + 0.05 && !arm) return cSkin * lum;
+    float side = dot(p, uRight) / uReach;
+    if (uForm > 2.5) {                                   // 戰甲內襯：深色，肚子和大腿有白色甲片
+      col = cSecond;
+      if (!arm && !leg && front > 0.02 && r < 0.13 && h > 0.2 && h < uChest * 0.9) col = fract(h * 9.0) < 0.2 ? cSecond : cSuit;
+      if (leg && h > uKnee * 0.82 && h < -0.16 && front > -0.02) col = cSuit;
+      if (arm && r > uShoulder * 1.7 && r < uElbow * 0.9) col = cSuit;
+      if (r > 0.95) col = cGlove;
+      if (leg && h < mix(uKnee, uAnkle, 0.3)) col = cBoot;
+      return col * lum;
+    }
+    if (uForm > 0.5) {                                   // 狂獸：手臂全露；第三階側腰有紅色爪痕
+      if (arm) col = cSkin;
+      if (!arm && !leg && h > uChest * 0.9 + r * 2.4) col = cSkin;
+      if (uForm > 1.5) {
+        if (!arm && !leg && front > -0.05) { float slash = h - 0.34 + r * 1.1; if (r > 0.07 && slash > 0.0 && slash < 0.42 && fract(slash * 7.0) < 0.42) col = cSecond; }
+        if (leg && h > uKnee * 0.86 && abs(r - uHip * 1.45) < 0.03) col = cSecond;
+      } else if (leg && h < uKnee * 0.9 + 0.05 * sin(side * 90.0) && h > mix(uKnee, uAnkle, 0.45)) col = cSkin;
+      if (!arm && abs(h - 0.13) < 0.035) col = cBoot;
+      if (leg && h < mix(uKnee, uAnkle, 0.45)) col = cBoot;
+      if (r > 0.95 && uForm > 1.5) col = cGlove;
+      return col * lum;
+    }
     if (uTier < 0.5) {
       col = cSecond;
       if (arm && r > mix(uShoulder, uElbow, 0.62)) col = cSkin;
@@ -167,7 +190,7 @@ function suitMaterial(map, marks, palette) {
     cSkin: color(palette.skin), cSuit: color(palette.suit), cSecond: color(palette.trainee), cGlove: color(palette.glove),
     cBoot: color(palette.boot), cTrunks: color(palette.trunks), cTrim: color(palette.suitTrim), cEmblem: color(palette.emblem),
     cEmblemMark: color(palette.suit), uEmblemShape: { value: 0 },
-    uTier: { value: 0 }, uAcademy: { value: 0 }, uBelly: { value: 0 }, uTime: { value: 0 },
+    uForm: { value: 0 }, uTier: { value: 0 }, uAcademy: { value: 0 }, uBelly: { value: 0 }, uTime: { value: 0 },
     uTint: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uGlow: { value: [0, 1, 2, 3].map(() => new THREE.Color()) },
   };
   material.onBeforeCompile = shader => {
@@ -296,6 +319,8 @@ function createRigBody(options, bodyKey) {
   capeMount.add(cape, capeInk);
   const gutMount = mountUpright(bones.spine_01, root);
   const gut = piece(gutMount, GEO.ball, toon(palette.trainee));
+  const navel = new THREE.Mesh(GEO.ball, new THREE.MeshBasicMaterial({ color: "#a8573c" }));
+  gut.add(navel); navel.position.set(0, -0.2, 0.975); navel.scale.set(0.055, 0.085, 0.03);
   const buttMount = mountUpright(bones.pelvis, root);
   const butt = piece(buttMount, GEO.ball, toon(palette.trunks));
 
@@ -338,6 +363,27 @@ function createRigBody(options, bodyKey) {
     const amount = match[1] === "thumb" ? 0.45 : match[2] === "1" ? 1.2 : 1.35;
     bone.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(curlAxis, amount * Number(options.curlSign ?? 1)));
   }
+  // 骨頭各自縮放：先抵銷上一節的縮放再套自己的，關節彎曲時不會被拉歪
+  const CHAIN = [["spine_01", "pelvis"], ["spine_02", "spine_01"], ["spine_03", "spine_02"], ["neck_01", "spine_03"], ["Head", "neck_01"],
+    ...["l", "r"].flatMap(side => [[`clavicle_${side}`, "spine_03"], [`upperarm_${side}`, `clavicle_${side}`], [`lowerarm_${side}`, `upperarm_${side}`], [`hand_${side}`, `lowerarm_${side}`],
+      [`thigh_${side}`, "pelvis"], [`calf_${side}`, `thigh_${side}`], [`foot_${side}`, `calf_${side}`]])];
+  const rootTurn = () => root.getWorldQuaternion(new THREE.Quaternion()).invert();
+  const bindTurn = Object.fromEntries(["pelvis", ...CHAIN.map(([name]) => name)].map(name => [name, rootTurn().multiply(bones[name].getWorldQuaternion(new THREE.Quaternion())).invert()]));
+  const turns = {}, ONE = new THREE.Vector3(1, 1, 1), inverse = new THREE.Matrix4(), rotated = new THREE.Matrix4();
+  let shaped = false;
+  const turnOf = name => turns[name].clone().multiply(bindTurn[name]);        // 從站直的樣子算起轉了多少
+  function free() { if (shaped) { shaped = false; for (const [name] of CHAIN) bones[name].matrixAutoUpdate = true; } }
+  function sculpt(sizes, bends) {
+    shaped = true;
+    turns.pelvis = rootTurn().multiply(bones.pelvis.getWorldQuaternion(new THREE.Quaternion()));
+    for (const [name, parent] of CHAIN) {
+      const bone = bones[name], own = sizes[name] ?? ONE, above = sizes[parent] ?? ONE, turn = bone.quaternion.clone();
+      if (bends[name]) turn.premultiply(turns[parent].clone().invert().multiply(bends[name]).multiply(turns[parent]));   // bends 是以全身座標算的
+      turns[name] = turns[parent].clone().multiply(turn);
+      bone.matrixAutoUpdate = false; bone.scale.copy(own);
+      bone.matrix.makeTranslation(bone.position.x, bone.position.y, bone.position.z).multiply(inverse.makeScale(1 / above.x, 1 / above.y, 1 / above.z)).multiply(rotated.makeRotationFromQuaternion(turn)).multiply(inverse.makeScale(own.x, own.y, own.z));
+    }
+  }
   const bootMaterial = toon(palette.boot);
   for (const side of ["l", "r"]) {
     const shell = piece(bones[`foot_${side}`], GEO.block, bootMaterial);
@@ -351,8 +397,8 @@ function createRigBody(options, bodyKey) {
   const mixer = new THREE.AnimationMixer(model);
   const actions = new Map();
   let current = null, lastPose = "", lastFace = "", lastCostume = null;
-  function play(pose) {
-    const name = POSE_CLIP[pose] ?? POSE_CLIP.idle;
+  function play(pose, own) {
+    const name = own || (POSE_CLIP[pose] ?? POSE_CLIP.idle);
     if (!actions.has(name)) {
       const action = mixer.clipAction(library.clips.get(name));
       if (ONCE.has(name)) { action.setLoop(THREE.LoopOnce, 1); action.clampWhenFinished = true; action.timeScale = name === "Death01" ? 1.4 : 2.2; }
@@ -442,16 +488,19 @@ function createRigBody(options, bodyKey) {
     mesh.scale.set(radius, length, radius);
   };
 
+  const gear = createGear({ powerRoot, head, at: name => powerRoot.worldToLocal(bones[name].getWorldPosition(new THREE.Vector3())), turnOf });
   const bounds = new THREE.Box3();
   const point = new THREE.Vector3();
   const level = (parts, part, key) => clamp(parts[part]?.[key] ?? 0, 0, 5);
 
   function update(parts = {}, time = 0, dt = 0, pose = "idle", options2 = {}) {
-    if (pose !== lastPose) { play(pose); lastPose = pose; }
+    const physique = parts.physique ?? {};
+    const heroForm = palette.face === "villain" ? null : physique.form ?? null, stage = heroForm === "claw" || heroForm === "mech" ? clamp(physique.stage ?? 0, 0, 3) : 0;
+    const poseKey = `${pose}${stage ? heroForm + stage : ""}`;
+    if (poseKey !== lastPose) { play(pose, clipFor(heroForm, stage, pose)); lastPose = poseKey; }
     if (options2.clipTime !== undefined) { mixer.setTime(0); current.time = options2.clipTime; mixer.update(0); }
     else mixer.update(clamp(dt, 0, 1 / 20));
 
-    const physique = parts.physique ?? {};
     const muscle = clamp(physique.muscle ?? 0, 0, 1);
     const belly = clamp(physique.belly ?? 0, 0, 1);
     const tier = clamp(Math.round(physique.tier ?? 0), 0, 3);
@@ -465,8 +514,11 @@ function createRigBody(options, bodyKey) {
     const pal = costume ? { ...palette, suit: academy ? costume.secondary : costume.primary, trainee: academy ? costume.primary : costume.secondary, trunks: costume.secondary,
       glove: costume.secondary, boot: costume.secondary, cape: costume.secondary, capeInner: costume.primary,
       suitTrim: costume.trim, emblem: costume.emblemDisc, emblemMark: costume.emblemMark, mask: costume.secondary,
-      maskStyle: costume.mask, emblemShape: EMBLEM_SHAPES.indexOf(costume.emblem) } : palette;
-    const costumeKey = costume?.key ?? "";
+      maskStyle: costume.mask, emblemShape: EMBLEM_SHAPES.indexOf(costume.emblem) }  : { ...palette };
+    const formSuit = stage >= 2 ? FORM_SUIT[heroForm][stage] : null;
+    uniforms.uForm.value = stage < 2 ? 0 : heroForm === "mech" ? 3 : stage - 1;
+    if (formSuit) Object.assign(pal, { suit: formSuit.a, trainee: formSuit.b, suitTrim: formSuit.c, trunks: formSuit.d, glove: formSuit.d, boot: formSuit.d });
+    const costumeKey = `${costume?.key ?? ""}${stage ? heroForm + stage : ""}`;
     if (costumeKey !== lastCostume) {
       lastCostume = costumeKey;
       uniforms.cSuit.value.set(pal.suit); uniforms.cSecond.value.set(pal.trainee); uniforms.cGlove.value.set(pal.glove);
@@ -505,7 +557,8 @@ function createRigBody(options, bodyKey) {
     const build = villain ? {} : physique.build ?? {};
     const feature = villain ? null : physique.face ?? null;
     const bodyScale = (raging ? 1.3 : shrunk ? 0.58 : 1) * (build.height ?? 1);
-    model.scale.setScalar(baseScale * bodyScale);
+    const shape = heroForm ? shapeOf(heroForm, stage, physique.grow) : null, whole = shape ? shape.height : bodyScale;
+    model.scale.setScalar(baseScale * whole);
     powerRoot.scale.setScalar(shrunk ? 0.58 : 1);
     model.position.y = powers.has("hover") ? 0.26 + Math.sin(time * 2.2) * 0.05 : 0;
 
@@ -520,7 +573,23 @@ function createRigBody(options, bodyKey) {
     const armThick = thick * (build.arm ?? 1), legThick = thick * (build.leg ?? 1), chestWide = chest * (build.shoulder ?? 1), chestDeep = chest * (build.depth ?? 1);
     const legLong = legLength * (build.legLength ?? 1);
     model.position.y += ((legLong - 1) * restLeg + (foot - 1) * restSole) * bodyScale;
-    for (const side of ["l", "r"]) {
+    if (shape) {
+      const size = (x, y = x, z = x) => new THREE.Vector3(x, y, z), about = (x, y, z, angle) => new THREE.Quaternion().setFromAxisAngle(size(x, y, z), angle), flying = heroForm === "mech" && stage === 3;
+      model.position.y = ((shape.legL - 1) * restLeg + (shape.foot - 1) * restSole) * whole + (flying ? 0.24 + 0.05 * Math.sin(time * 2.2) : 0);
+      const calm = attacking || pose === "ko" ? 0.35 : 1, sizes = { spine_01: size(shape.waist, 1, shape.waist), spine_02: size((shape.waist + shape.chest) / 2, shape.tall, (shape.waist + shape.depth) / 2), spine_03: size(shape.chest, shape.tall, shape.depth), neck_01: size(0.62 + 0.4 * shape.chest), Head: size(0.02) };
+      const bends = { spine_01: about(1, 0, 0, shape.hunch * 0.45 * calm), spine_02: about(1, 0, 0, shape.hunch * 0.4 * calm), neck_01: about(1, 0, 0, -shape.hunch * 0.7 * calm) };
+      for (const side of ["l", "r"]) {
+        const out = side === "l" ? 1 : -1;
+        Object.assign(sizes, { [`clavicle_${side}`]: size(0.7 + 0.3 * shape.arm), [`upperarm_${side}`]: size(shape.arm, shape.armL, shape.arm), [`lowerarm_${side}`]: size(shape.arm * shape.fore, shape.armL, shape.arm * shape.fore), [`hand_${side}`]: size(shape.hand),
+          [`thigh_${side}`]: size(shape.thigh, shape.legL, shape.thigh), [`calf_${side}`]: size(shape.thigh * shape.calf, shape.legL, shape.thigh * shape.calf), [`foot_${side}`]: size(shape.foot) });
+        bends[`upperarm_${side}`] = about(0, 0, 1, out * shape.out * calm);
+        bends[`lowerarm_${side}`] = about(0, 0, 1, -out * shape.out * 0.55 * calm);
+        if (flying) { bends[`thigh_${side}`] = about(1, 0, 0, side === "l" ? 0.12 : -0.3); bends[`calf_${side}`] = about(1, 0, 0, side === "l" ? 0.25 : 0.55); bends[`foot_${side}`] = about(1, 0, 0, 0.5); }
+      }
+      root.updateWorldMatrix(true, false); model.updateWorldMatrix(false, true);
+      sculpt(sizes, bends);
+    } else free();
+    if (!shape) for (const side of ["l", "r"]) {
       bones[`upperarm_${side}`].scale.set(armThick, armLength, armThick);
       bones[`lowerarm_${side}`].scale.set(1, 1, 1);
       bones[`hand_${side}`].scale.set(fist / armThick, fist / armLength, fist / armThick);
@@ -529,34 +598,37 @@ function createRigBody(options, bodyKey) {
       bones[`foot_${side}`].scale.set(foot / legThick, foot / legLong, foot / legThick);
       bones[`clavicle_${side}`].scale.set(1 / chest, 1 / tall, 1 / chest).multiplyScalar(1);
     }
-    bones.spine_02.scale.set(chestWide, tall, chestDeep * (0.9 + 0.1 * muscle));
-    bones.neck_01.scale.set(1 / chestWide, 1 / tall, 1 / (chestDeep * (0.9 + 0.1 * muscle)));
-    for (const side of ["l", "r"]) bones[`clavicle_${side}`].scale.set(1, 1, 1);
+    if (!shape) bones.spine_02.scale.set(chestWide, tall, chestDeep * (0.9 + 0.1 * muscle));
+    if (!shape) bones.neck_01.scale.set(1 / chestWide, 1 / tall, 1 / (chestDeep * (0.9 + 0.1 * muscle)));
+    if (!shape) for (const side of ["l", "r"]) bones[`clavicle_${side}`].scale.set(1, 1, 1);
     bones.Head.scale.setScalar(0.02);
 
     const headScale = (0.62 + 0.13 * level(parts, "head", "size")) * (1 - 0.06 * muscle) * (comic ? 0.84 : 1);
     headMount.scale.setScalar(headMount.userData.unit / 0.02);
     head.scale.set(headScale * (comic ? 0.9 : 1) * (feature?.headWide ?? 1), headScale * (1 + 0.12 * level(parts, "head", "length")) * (comic ? 1.08 : 1) * (feature?.headLong ?? 1), headScale);
-    head.position.set(0, 0.52 * headScale * 0.8, 0.03);
+    if (shape) head.scale.setScalar(0.62 * shape.head);
+    head.position.set(0, shape ? 0.26 * shape.head : 0.52 * headScale * 0.8, 0.03);
     head.rotation.y = Math.sin(time * 1.3) * 0.05;
     const blink = time % 4.3 > 4.14;
     const look = pose === "eat" ? { mouth: "chew", brow: -0.4, open: 0.55 } : pose === "hurt" || pose === "ko" ? { mouth: "ouch", brow: -0.8, open: 0.5, sweat: true }
       : pose === "cross" || pose === "raise" || pose === "reach" ? { mouth: "shout", brow: 1, open: 0.86 }
       : pose === "victory" ? { mouth: "grin", brow: 0.2, open: 1 }
       : { mouth: muscle > 0.45 ? "grin" : "smirk", brow: 0.35 + 0.5 * muscle, open: 1 - 0.14 * muscle };
-    look.style = comic ? "comic" : "anime";
+    look.style = comic || stage >= 2 ? "comic" : "anime";
     look.species = speciesId;
     look.face = feature;
     look.body = neutral ? "neutral" : bodyKey;
     const eyeGlow = powers.has("eyebeam") ? "#ffe45c" : null;
-    const facePal = { ...pal, hair: hairColor, iris: irisColor, skin: skinTone, skinShade,
+    const facePal = { ...pal, hair: heroForm === "claw" && stage >= 2 ? "#2b2230" : hairColor, iris: irisColor, skin: skinTone, skinShade,
       ...(archetypeId === "iron_tyrant" ? { maskStyle: "ironmask" } : {}),
+      ...(stage ? { maskStyle: "none" } : {}),
       ...(raging && archetypeId !== "iron_tyrant" ? { maskStyle: "none" } : {}),   // 狂暴化：面罩撐破，露出整張臉
       senseLines: archetypeId === "spider_sense", eyeGlow };
-    const faceKey = `${look.mouth}|${look.brow}|${look.open}|${blink}|${tier}|${look.style}|${speciesId}|${look.body}|${raging}|${costumeKey}|${archetypeId}|${eyeGlow}|${lookIndex}|${feature ? JSON.stringify(feature) : ""}`;
+    const faceKey = `${stage ? heroForm + stage : ""}|${look.mouth}|${look.brow}|${look.open}|${blink}|${tier}|${look.style}|${speciesId}|${look.body}|${raging}|${costumeKey}|${archetypeId}|${eyeGlow}|${lookIndex}|${feature ? JSON.stringify(feature) : ""}`;
     if (faceKey !== lastFace) {
       lastFace = faceKey;
       drawFace(face.ctx, { ...look, blink }, facePal, tier);
+      if (stage) drawFormFace(face.ctx, heroForm, stage, look.mouth, blink);
       face.texture.needsUpdate = true;
     }
     for (const [id, kit] of Object.entries(beastKits)) {
@@ -597,7 +669,8 @@ function createRigBody(options, bodyKey) {
       hairMeshes[0].visible = !bald || Boolean(hairElement.id);
       hairMeshes[0].material = hairElement.id && bald ? rootTone(hairElement.spec.mid) : hairBase;
     }
-    if (hairElement.id && !bald) {
+    if (stage && gear.hidesHair(heroForm, stage)) { hairStyles.forEach(style => { style.group.visible = false; }); if (hairMeshes[0]) hairMeshes[0].visible = false; }
+    else if (hairElement.id && !bald) {
       (ELEMENT_HAIR[hairElement.id] ?? HAIR_TUFTS).forEach(([x, y, z, size, tiltX, tiltZ], index) => {
         const tuft = form(`hair${index}`, hairElement.id, head);
         tuft.mesh.visible = true;
@@ -609,22 +682,22 @@ function createRigBody(options, bodyKey) {
       });
     }
     const armElement = element("arms"), legElement = element("legs"), buttElement = element("butt");
-    const handBusy = !villain && (rubber || ["hammer", "claws", "blade", "bow", "cannon", "web", "magic", "shield"].some(id => powers.has(id)) || archetypeId === "spider_sense" || archetypeId === "iron_tyrant" || archetypeId === "genius_armor");
+    const handBusy = stage > 0 || !villain && (rubber || ["hammer", "claws", "blade", "bow", "cannon", "web", "magic", "shield"].some(id => powers.has(id)) || archetypeId === "spider_sense" || archetypeId === "iron_tyrant" || archetypeId === "genius_armor");
     for (const side of ["l", "r"]) {
       if (armElement.amount >= 2 && !handBusy) {
-        bones[`hand_${side}`].scale.setScalar(0.03);
+        if (shape) bones[`hand_${side}`].matrix.scale(new THREE.Vector3().setScalar(0.03 / shape.hand)); else bones[`hand_${side}`].scale.setScalar(0.03);
         const mount = mounts[`hand_${side}`];
-        mount.scale.setScalar(mount.userData.unit / (0.03 * thick));
+        mount.scale.setScalar(mount.userData.unit / (0.03 * (shape ? 1 : thick)));
         const fistForm = form(`hand_${side}`, armElement.id, mount);
         fistForm.mesh.visible = true;
         fistForm.mesh.position.set(0, -0.1 * fist, 0);
         fistForm.mesh.scale.setScalar(0.17 * Math.min(fist, 1.7));   // 屬性拳不准寬過身體
         fistForm.update(time + (side === "l" ? 0.5 : 0));
       }
-      if (legElement.amount >= 2) {
-        bones[`foot_${side}`].scale.setScalar(0.03);
+      if (legElement.amount >= 2 && stage < 2) {
+        if (shape) bones[`foot_${side}`].matrix.scale(new THREE.Vector3().setScalar(0.03 / shape.foot)); else bones[`foot_${side}`].scale.setScalar(0.03);
         const mount = mounts[`foot_${side}`];
-        mount.scale.setScalar(mount.userData.unit / (0.03 * thick));
+        mount.scale.setScalar(mount.userData.unit / (0.03 * (shape ? 1 : thick)));
         const footForm = form(`foot_${side}`, legElement.id, mount);
         footForm.mesh.visible = true;
         footForm.mesh.rotation.set(Math.PI, 0, 0);     // 往下噴／往下長
@@ -638,8 +711,8 @@ function createRigBody(options, bodyKey) {
     const cloak = pal.suit === "#7b3fb5" ? "#6b1a2a" : "#3b2a5a";
     cape.material.color.set(tyrant ? cloak : pal.cape);
     cloakTone.color.set(cloak);
-    cape.visible = capeInk.visible = Boolean(comic) || tyrant;
-    if (comic || tyrant) {
+    cape.visible = capeInk.visible = (Boolean(comic) || tyrant) && !stage;
+    if (cape.visible) {
       const p = capeGeo.attributes.position, q = capeInkGeo.attributes.position;
       const fly = pose === "cross" || pose === "reach" ? 0.8 : pose === "victory" ? 0.4 : 0.12;
       let i = 0;
@@ -665,6 +738,12 @@ function createRigBody(options, bodyKey) {
     gut.scale.set(gutSize * chest * 1.05, gutSize * 0.92, gutSize * 1.1);
     gut.position.set(0, 0, 0.08 + 0.08 * belly);
     gut.material.color.set(tier >= 2 && belly < 0.99 ? (academy ? pal.trainee : pal.suit) : belly > 0.4 && tier < 2 ? palette.skin : tier ? pal.suit : pal.trainee);
+    if (shape) {
+      const round = shape.belly; gut.visible = round > 0.08 && !(heroForm === "mech" && stage);
+      gut.scale.set((0.15 + 0.26 * round), (0.14 + 0.2 * round), (0.12 + 0.24 * round)); gut.position.set(0, -0.02, (0.03 + 0.15 * round));
+      navel.visible = stage < 2 && round > 0.7;
+      gut.material.color.set(stage < 2 && round > 0.7 ? skinTone : stage >= 2 ? pal.suit : pal.trainee);
+    }
     const buttSize = level(parts, "butt", "size"), buttLength = level(parts, "butt", "length");
     butt.visible = buttSize + buttLength > 0.15;
     butt.scale.set(0.2 + 0.07 * buttSize, 0.17 + 0.06 * buttSize, 0.16 + 0.07 * buttSize + 0.2 * buttLength);
@@ -1004,10 +1083,12 @@ function createRigBody(options, bodyKey) {
       }
     }
 
+    gear.update({ beam: options2.beam, form: heroForm, stage, shape, time, pose, mood: look.mouth, blink, scale: whole, sides: !stage ? [] : sides.map(item => ({ ...item, shoulder: at(`upperarm_${item.side}`), tip: new THREE.Vector3(0, 1, 0).applyQuaternion(turns[`hand_${item.side}`]).lerp(item.along, 0.6).normalize() })) });
     bounds.makeEmpty();
     for (const name of ["Head", "hand_l", "hand_r", "foot_l", "foot_r", "pelvis"]) bounds.expandByPoint(bones[name].getWorldPosition(point));
     bounds.expandByObject(head);
     if (butt.visible) bounds.expandByObject(butt);
+    if (stage) gear.bounds(bounds);
     bounds.expandByScalar(0.12 * Math.max(fist, foot));
     for (const id of ["spirit", "wings", "aura", "backarms", "mind", "trail", "clones"]) for (const item of extra[id]) if (item.visible) bounds.expandByObject(item);
     bounds.min.y = Math.min(bounds.min.y, root.getWorldPosition(point).y);

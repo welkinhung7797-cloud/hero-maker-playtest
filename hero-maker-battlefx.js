@@ -50,6 +50,8 @@
       },
       ring(p, k) { ctx.globalAlpha = 1 - k; const r = p.r0 + (p.r1 - p.r0) * (1 - (1 - k) ** 3); for (const [w, color] of [[p.w + 6 * u, INK], [p.w, p.fill]]) { ctx.beginPath(); ctx.ellipse(p.x, p.y, r, r * (p.flat ?? 1), 0, 0, TAU); ctx.lineWidth = w * (1 - k * .7); ctx.strokeStyle = color; ctx.stroke(); } },
       gust(p, k) { ctx.globalAlpha = Math.min(1, (1 - k) * 2); const span = p.x1 - p.x, head = Math.min(1, k * 1.7), tail = Math.max(0, k * 1.7 - .7); for (const [w, color] of [[p.w + 6 * u, INK], [p.w, p.fill]]) { ctx.beginPath(); for (let i = 0; i <= 14; i++) { const t = tail + (head - tail) * i / 14; ctx[i ? "lineTo" : "moveTo"](p.x + span * t, p.y + Math.sin(t * 7 + p.phase) * p.wave); } ctx.lineCap = "round"; ctx.lineWidth = w; ctx.strokeStyle = color; ctx.stroke(); } },
+      slash(p, k) { const head = Math.min(1, k * 3.2), fade = k > .5 ? (1 - k) / .5 : 1, w = p.w * fade, c = Math.cos(p.a), s = Math.sin(p.a), at = t => [p.x + c * p.long * t - s * p.bow * (1 - t * t), p.y + s * p.long * t + c * p.bow * (1 - t * t)], n = 9, side = grow => Array.from({ length: n + 1 }, (_, i) => { const t = -1 + 2 * head * i / n, [x, y] = at(t), wide = w * grow * Math.sin(Math.PI * i / n); return [x, y, wide]; }), draw = (grow, fill, line) => { const pts = side(grow); poly([...pts.map(([x, y, d]) => [x - s * d, y + c * d]), ...pts.reverse().map(([x, y, d]) => [x + s * d, y - c * d])], fill, line); }; draw(1, p.fill, 6); draw(.45, "#ffffff", 0); },
+      beam(p, k) { const reach = Math.min(1, k * 5), w = p.w * (k > .55 ? (1 - k) / .45 : 1) * (1 + .15 * Math.sin(k * 60)), x = p.x + (p.x1 - p.x) * reach, y = p.y + (p.y1 - p.y) * reach; for (const [wide, color] of [[w + 10 * u, INK], [w, "#2bd4e8"], [w * .62, "#a8fff6"], [w * .28, "#ffffff"]]) { ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(x, y); ctx.lineWidth = Math.max(0, wide); ctx.lineCap = "round"; ctx.strokeStyle = color; ctx.stroke(); } },
       wall(p, k) { ctx.globalAlpha = k > .6 ? (1 - k) / .4 : 1; const grow = Math.min(1, k * 5), s = p.size * (.6 + .4 * grow); poly([[p.x - s * .8, p.y - s], [p.x, p.y - s * 1.24], [p.x + s * .8, p.y - s], [p.x + s * .7, p.y + s * .45], [p.x, p.y + s], [p.x - s * .7, p.y + s * .45]], p.fill, 5); poly([[p.x - s * .5, p.y - s * .68], [p.x, p.y - s * .85], [p.x, p.y + s * .6], [p.x - s * .44, p.y + s * .26]], "#ffffff", 0); },
     };
     function add(kind, life, data) { items.push({ kind, life, age: 0, vx: 0, vy: 0, g: 0, ...data }); if (items.length > 260) items.splice(0, items.length - 260); }
@@ -96,6 +98,16 @@
         add("star", .3, { x, y, size: s, spikes: 9, turn: rand(0, 1), fill: who === "foe" ? "#ffcf1f" : "#e3262e", core: "#fffdf5" });
         if (calm()) return;
         for (let i = 0; i < 7; i++) add("line", .26, { x, y, a: rand(0, TAU), r0: s * .9, r1: s * rand(1.6, 2.3), w: 8 * u, fill: "#fffdf5" });
+      },
+      // 三道爪痕：一次三條平行，方向每次交錯
+      slash(n = 5) {
+        const [x, y] = at("foe"), size = Math.min(190, 96 + n * 4) * u, turn = (api.flip = -(api.flip ?? 1)) * rand(.55, .95) + Math.PI / 2 * 0, a = turn > 0 ? turn : Math.PI + turn, dx = rand(-30, 30) * u, dy = rand(-34, 20) * u;
+        for (let i = -1; i <= 1; i++) add("slash", .3, { x: x + dx - Math.sin(a) * i * 36 * u, y: y + dy + Math.cos(a) * i * 36 * u, a, long: size * (i ? .82 : 1), bow: 16 * u, w: (10 + Math.min(9, n * .5)) * u, fill: "#ff3b30" });
+      },
+      beam(n = 5, from = null) {
+        const [x0, y0] = from ?? at("hero"), [x, y] = at("foe"), s = Math.min(170, 60 + n * 4) * u, x1 = x + rand(-20, 20) * u, y1 = y + rand(-40, 20) * u;
+        add("beam", .34, { x: x0 + 90 * u, y: y0 - 60 * u, x1, y1, w: Math.min(64, 18 + n * 1.6) * u }); add("star", .32, { x: x1, y: y1, size: s, spikes: 10, turn: rand(0, 1), fill: "#2bd4e8", core: "#ffffff" });
+        if (!calm()) for (let i = 0; i < 6; i++) add("line", .28, { x: x1, y: y1, a: rand(0, TAU), r0: s * .8, r1: s * rand(1.5, 2.2), w: 8 * u, fill: "#a8fff6" });
       },
       fire(n = 5) { const [x, y] = at("foe"); spray("flame", Math.min(12, 3 + n), x, y + 40 * u, 420, () => ({ size: rand(16, 32) * u })); },
       burst(n = 5) { const [x, y] = at("foe"), s = Math.min(230, 90 + n * 5) * u; add("star", .42, { x, y, size: s, spikes: 12, turn: rand(0, 1), fill: "#ef3f2d", core: "#ffd31e" }); add("ring", .4, { x, y, r0: s * .4, r1: s * 1.7, w: 18 * u, fill: "#ff9d1c" }); if (!calm()) spray("flame", Math.min(16, 5 + n), x, y, 640, () => ({ size: rand(18, 38) * u })); },

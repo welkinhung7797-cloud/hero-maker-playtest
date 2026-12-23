@@ -19,8 +19,9 @@
     if (![run.boss, run.heat, run.pity, run.easy].every(value => within(value, -9, 99)) || !within(run.sip, -99, 999) || !within(run.purge, 0, 9999)) return false;
     if (![run.met, run.told, run.flags, run.breaks, run.fed].every(Array.isArray) || !Object.keys(engine.GROWTH).every(key => within(run.grow?.[key], 0, 12))) return false;
     if (run.at !== null && !run.map.nodes.some(node => node.id === run.at)) return false;
+    if (run.dream && !Object.hasOwn(engine.FORMS, run.dream) || !within(run.stage ?? 0, 0, 3)) return false;
     // 停在哪個畫面，就要有那個畫面的資料
-    const story = globalThis.HeroMakerStory, needs = { scene: () => story.SCENES[run.scene?.id]?.lines[run.scene.line], loot: () => Array.isArray(run.loot?.rows), pick: () => run.loot?.rows[run.picks]?.cards, bossrelic: () => known(engine.RELICS, run.picks), event: () => story.EVENTS[run.event?.id], drill: () => run.drill?.opts?.every(i => story.DRILLS[i]), shop: () => run.shop?.cards, over: () => run.ending?.title, school: () => true, map: () => true, rest: () => true, fight: () => run.fight };
+    const story = globalThis.HeroMakerStory, needs = { scene: () => story.SCENES[run.scene?.id]?.lines[run.scene.line], loot: () => Array.isArray(run.loot?.rows), pick: () => run.loot?.rows[run.picks]?.cards, bossrelic: () => known(engine.RELICS, run.picks), event: () => story.EVENTS[run.event?.id], drill: () => run.drill?.opts?.every(i => story.DRILLS[i]), shop: () => run.shop?.cards, over: () => run.ending?.title, school: () => true, dream: () => true, map: () => true, rest: () => true, fight: () => run.fight };
     if (!needs[run.screen]?.()) return false;
     rules.getHeroAppearance(run.parts);          // 身體資料壞掉的話這裡就會丟錯
     return run.screen !== "fight" || goodBattle(run.battle);

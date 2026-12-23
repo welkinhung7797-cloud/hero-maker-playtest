@@ -122,11 +122,35 @@
     cover("storm", "風暴之眼", ["air", "electric"], P, 1, { n: [1, 2] }, "你每打出 3 張牌，抽 {n} 張牌並獲得 1 點能量。", (x, v) => { x.power("thirdDraw", v.n); x.power("thirdEnergy", 1); }, { wants: ["cheap"], gives: ["draw", "cheap"] }),
     cover("magnetism", "磁力全吸", ["earth", "electric"], P, 1, { n: [3, 4] }, "每當你打出 1 張牌，獲得 {n} 點格擋。", (x, v) => x.power("eachBlock", v.n), { wants: ["cheap", "draw"], gives: ["block"] }),
   ];
+  // ── 變身：選一個想變成的英雄，練對應的兩項能力，總和到門檻就變一次 ──
+  const FORMS = {
+    claw: { name: "狂爪", color: "#e02a2a", keys: ["pow", "spd"], loop: ["伸出爪子", "一直追打", "傷口自己好"], stages: [null,
+      { need: 0, name: "叉子俠", say: "「真的爪子要排三個月。你先用叉子。」", powers: { fork: 4 } },
+      { need: 9, name: "長爪了", say: "指甲只是忘記剪，隔天醒來枕頭變成六塊。", powers: { claw: 3 }, card: "cover_claw" },
+      { need: 20, name: "狂爪", say: "這一次，手上沒有叉子。", powers: { rend: 3, regrow: 3 }, card: "cover_wild" }] },
+    mech: { name: "天鋼", color: "#1f4fd8", keys: ["wit", "vit"], loop: ["穿上裝甲", "掌心砲開火", "胸口光炮"], stages: [null,
+      { need: 0, name: "紙箱俠", say: "「箱子上寫『易碎』。那是在說你。」", powers: { shell: 2 } },
+      { need: 9, name: "半套戰甲", say: "預算只夠做一半。左手還是鮪魚罐頭。", powers: { shell: 2, palm: 3 }, card: "cover_palm" },
+      { need: 20, name: "天鋼", say: "全系統啟動。鮪魚罐頭，已卸除。", powers: { shell: 3, palm: 4, core: 5 }, card: "cover_mech" }] },
+  };
+  const BOSS_STEP = 3;                                           // 打倒魔王也會推進，沒專心練的人最後也看得到完全體
+  const formSum = (form, grow, bosses = 0) => FORMS[form].keys.reduce((sum, key) => sum + (grow[key] ?? 0), bosses * BOSS_STEP);
+  const stageOf = (form, grow, bosses = 0) => FORMS[form].stages.reduce((best, stage, i) => stage && formSum(form, grow, bosses) >= stage.need ? i : best, 1);
+  const own = (id, name, type, cost, v, text, play, more = {}) => C(`cover_${id}`, name, null, type, cost, "cover", v, text, play, { cover: id, ...more });
+  const FORM_CARDS = [
+    own("claw", "三爪連斬", A, 1, { d: [4, 5], t: [4, 5] }, "造成 {d} 點傷害 {t} 次。", (x, v) => x.hit(v.d, v.t), { look: "slash" }),
+    own("wild", "狂爪亂舞", A, 2, { d: [5, 6], t: [6, 7], n: [5, 7] }, "造成 {d} 點傷害 {t} 次。回復 {n} 點生命。", (x, v) => { x.hit(v.d, v.t); x.heal(v.n); }, { look: "slash" }),
+    own("palm", "掌心齊射", A, 1, { d: [12, 16], b: [8, 11] }, "造成 {d} 點傷害。獲得 {b} 點格擋。", (x, v) => { x.hit(v.d); x.guard(v.b); }, { look: "beam" }),
+    own("mech", "天鋼全彈發射", A, 2, { d: [22, 30], b: [10, 14] }, "對所有對手造成 {d} 點傷害。獲得 {b} 點格擋。", (x, v) => { x.all(() => x.hit(v.d)); x.guard(v.b); }, { look: "beam", all: true }),
+  ];
   const COVER_OF = {};
   for (const card of COVERS) COVER_OF[[...card.recipe].sort().join("+")] = card.id;
 
   // 整場有效的效果：畫面上的小牌子
   const POWERS = {
+    fork: ["叉子", "你每回合打出的第一張攻擊牌，追加 # 點傷害。", "muscle"], claw: ["長爪", "你每回合打出的第一張攻擊牌，追加 3 下爪擊，每下 # 點傷害。", "muscle"],
+    rend: ["狂爪", "你每打出 1 張攻擊牌，追加 3 下爪擊，每下 # 點傷害。", "muscle"], regrow: ["自癒", "你的回合開始時，回復 # 點生命。", "muscle"],
+    shell: ["裝甲", "你的回合開始時，獲得 # 點格擋。", "water"], palm: ["掌心砲", "你的回合開始時，造成 # 點傷害。", "water"], core: ["胸口光炮", "你每打出 3 張牌，對所有對手造成 # 點傷害。", "water"],
     burnBlock: ["大胃王", "每當你給予燃燒，獲得 # 點格擋。", "fire"], turnBurn: ["火山", "你的回合開始時，給予所有對手 # 層燃燒。", "fire"], keepBurn: ["不熄火", "燃燒的層數不再減少。", "fire"],
     chillBlock: ["涼茶", "每當你給予冰凍，獲得 # 點格擋。", "water"], freezeHit: ["結晶", "每當對手結凍，對牠造成 # 點傷害。", "water"],
     thirdZap: ["落雷", "你每打出 3 張牌，造成 # 點傷害。", "electric"], thirdChill: ["冰雨", "你每打出 3 張牌，給予 # 層冰凍。", "water"], thirdDraw: ["風眼", "你每打出 3 張牌，抽 # 張牌。", "air"], thirdEnergy: ["充電", "你每打出 3 張牌，獲得 # 點能量。", "electric"],
@@ -136,7 +160,7 @@
   };
 
   const BY_ID = {};
-  for (const base of [...CARDS, ...COVERS, junk]) {
+  for (const base of [...CARDS, ...COVERS, ...FORM_CARDS, junk]) {
     for (const up of [0, 1]) {
       if (up && base === junk) continue;
       const v = Object.fromEntries(Object.entries(base.v).map(([key, pair]) => [key, pair[up]]));
@@ -321,7 +345,7 @@
         for (let i = 0; i < b.foes.length && !over(b); i++) if (aimAt(b, i)) run();
         if (!over(b) && !aimAt(b, old)) nextFoe(b);
       },
-      hit(amount, times = 1) { for (let i = 0; i < times && !over(b); i++) { const { thorns } = b.foe; x.damage(x.hitFor(amount), "punch"); if (thorns && !over(b)) { const eaten = Math.min(b.hero.block, thorns); b.hero.block -= eaten; b.hero.hp = Math.max(0, b.hero.hp - thorns + eaten); emit(b, "thorns", { n: thorns - eaten }); if (b.hero.hp <= 0) emit(b, "lose"); } } },
+      hit(amount, times = 1) { for (let i = 0; i < times && !over(b); i++) { const { thorns } = b.foe; x.damage(x.hitFor(amount), b.look || "punch"); if (thorns && !over(b)) { const eaten = Math.min(b.hero.block, thorns); b.hero.block -= eaten; b.hero.hp = Math.max(0, b.hero.hp - thorns + eaten); emit(b, "thorns", { n: thorns - eaten }); if (b.hero.hp <= 0) emit(b, "lose"); } } },
       zap(amount, look = "electric") { if (amount > 0) x.damage(amount, look); },
       ignite(times = 1) { const foe = b.foe; for (let i = 0; i < times && foe.burn > 0 && b.foe === foe && !over(b); i++) x.damage(b.foe.burn, "burst", true); },
       guard(n) { x.block(Math.max(0, Math.floor((n + b.hero.dex) * (b.hero.frail ? .75 : 1)))); },
@@ -379,6 +403,7 @@
         fire("eachZap", (y, m) => y.zap(m, "electric")); fire("eachBurn", (y, m) => y.burn(m)); fire("eachBlock", (y, m) => y.block(m));
         if (b.played % 3 === 0) {
           fire("thirdZap", (y, m) => y.zap(m, "electric")); fire("thirdChill", (y, m) => y.chill(m)); fire("thirdDraw", (y, m) => y.draw(m)); fire("thirdEnergy", (y, m) => y.energy(m));
+          fire("core", (y, m) => y.all(() => y.zap(m, "beam")));
           relic("pedometer", y => y.block(4)); relic("battery", y => y.zap(5, "electric"));
         }
         b.total += 1;
@@ -399,16 +424,17 @@
   const incoming = b => b.foes.reduce((sum, foe, i) => { if (foe.hp <= 0 || foe.frozen) return sum; const it = intentOf(b, i); return sum + it.each * it.times; }, 0);
 
   // 難度微調：[生命, 傷害] 倍率，一幕一組
-  const TUNE = [{ hp: .95, dmg: 1 }, { hp: 1.45, dmg: 1.2 }, { hp: 1.8, dmg: 1.32 }];
-  function start({ deck, relics = [], hp, max, group, grow = {}, act = 1, tough = 1, fierce = 1, seed = Math.floor(Math.random() * 4294967296) }) {
+  const TUNE = [{ hp: .98, dmg: 1 }, { hp: 1.5, dmg: 1.2 }, { hp: 1.95, dmg: 1.35 }];
+  function start({ deck, relics = [], hp, max, group, grow = {}, form = null, stage = 0, act = 1, tough = 1, fierce = 1, seed = Math.floor(Math.random() * 4294967296) }) {
     const extra = ["vest", "stopwatch", "nightshift", "broke"].filter(id => relics.includes(id)).length + ((grow.wit ?? 0) >= 12 ? 1 : 0), tune = TUNE[act - 1];
-    const b = wire({ seed: seed >>> 0, turn: 0, energy: 0, max: 3 + extra, played: 0, attacks: 0, extra: 0, total: 0, dealt: 0, uid: 0, stop: false, relics: [...relics], grow: { ...grow }, powers: {}, ev: [], hero: { hp, max, block: 0, str: 0, tempStr: 0, dex: 0, vuln: 0, weak: 0, frail: 0, fresh: [] }, foes: [], aim: 0, draw: [], hand: [], disc: [], gone: [] });
+    const b = wire({ seed: seed >>> 0, turn: 0, energy: 0, max: 3 + extra, played: 0, attacks: 0, extra: 0, total: 0, dealt: 0, uid: 0, stop: false, relics: [...relics], grow: { ...grow }, form: form || "", stage, powers: {}, ev: [], hero: { hp, max, block: 0, str: 0, tempStr: 0, dex: 0, vuln: 0, weak: 0, frail: 0, fresh: [] }, foes: [], aim: 0, draw: [], hand: [], disc: [], gone: [] });
     b.foes = group.ids.map((id, slot) => { const foe = FOES[id], life = Math.round((foe.hp[0] + Math.floor(random(b) * (foe.hp[1] - foe.hp[0] + 1))) * tough * tune.hp);
       return { id, hp: life, max: life, block: 0, str: relics.includes("vest") ? 1 : 0, burn: 0, chill: 0, limit: foe.boss ? 10 : life < 60 ? 8 : 11, frozen: false, vuln: 0, weak: 0, artifact: foe.artifact ?? 0, ritual: 0, thorns: foe.thorns ?? 0, curl: foe.curl ?? 0, clock: foe.clock ?? 0, ticks: 0, halfDone: false, boss: Boolean(foe.boss), at: group.ids.indexOf(id) === slot || foe.moves[0][1].r ? 0 : slot, dmg: fierce * tune.dmg }; });
     b.draw = shuffle(b, deck.map(id => ({ u: ++b.uid, id })));
     const x = api(b), use = (id, run) => { if (has(b, id)) { emit(b, "relic", { id, depth: 1 }); run(); } }, grown = (key, step, run) => { if (gift(b, key, step)) { emit(b, "gift", { key: `${key}${step}` }); run(); } };
     use("protein", () => x.str(1)); use("thermos", () => x.heal(2)); use("gloves", () => x.power("double", 1)); use("marble", () => x.all(() => x.vuln(1))); use("matches", () => x.all(() => x.burn(4))); use("remote", () => x.all(() => x.chill(4)));
     grown("pow", 3, () => x.str(1)); grown("pow", 7, () => x.all(() => x.vuln(2))); grown("cha", 7, () => x.all(() => x.weak(2))); grown("cha", 12, () => x.all(() => x.damage(Math.ceil(b.foe.max * .15), "wind", true)));
+    if (form && stage) Object.assign(b.powers, FORMS[form].stages[stage].powers);
     beginTurn(b);
     grown("wit", 7, () => x.polish()); use("belt", () => x.block(10)); grown("vit", 7, () => x.block(10));
     return b;
@@ -423,7 +449,7 @@
     const x = api(b);
     x.draw(5 + (has(b, "megaphone") ? 1 : 0) + (gift(b, "spd", 7) ? 1 : 0) + (b.turn === 1 ? (has(b, "alarm") ? 2 : 0) + (gift(b, "spd", 3) ? 2 : 0) : 0), true);
     const each = (key, run, once) => { const n = b.powers[key]; if (!n || over(b)) return; if (once) delete b.powers[key]; emit(b, "trigger", { key, depth: 1 }); run(api(b, 1, key), n); };
-    each("nextBlock", (y, n) => y.block(n), true); each("turnStr", (y, n) => y.str(n)); each("turnBurn", (y, n) => y.all(() => y.burn(n))); each("turnDraw", (y, n) => y.draw(n));
+    each("nextBlock", (y, n) => y.block(n), true); each("regrow", (y, n) => y.heal(n)); each("shell", (y, n) => y.block(n)); each("palm", (y, n) => y.zap(n, "beam")); each("turnStr", (y, n) => y.str(n)); each("turnBurn", (y, n) => y.all(() => y.burn(n))); each("turnDraw", (y, n) => y.draw(n));
     if (has(b, "cat") && !over(b)) { const alive = b.foes.map((foe, i) => foe.hp > 0 ? i : -1).filter(i => i >= 0), old = b.aim; emit(b, "relic", { id: "cat", depth: 1 }); aimAt(b, alive[Math.floor(random(b) * alive.length)]); x.weak(1); if (!aimAt(b, old)) nextFoe(b); }
   }
   function lockOf(b, item) {
@@ -438,11 +464,17 @@
     emit(b, "play", { u, id: item.id });
     const x = api(b);
     if (info.type === "attack") { b.attacks += 1; if (b.attacks === 1 && has(b, "spikes")) { emit(b, "relic", { id: "spikes", depth: 1 }); api(b, 1, "spikes").block(4); } }
+    b.look = info.look ?? (b.stage >= 2 ? { claw: "slash", mech: "beam" }[b.form] ?? "" : "");   // 變身後，普通攻擊的樣子也會變
     info.play(x, info.v);
     if (info.type === "attack" && b.powers.double && !over(b)) {
       b.powers.double -= 1; if (!b.powers.double) delete b.powers.double;
       emit(b, "again", { id: item.id });
       info.play(x, info.v);
+    }
+    if (info.type === "attack") {                       // 變身的追擊：接在攻擊牌後面
+      const rake = (key, times) => { const n = b.powers[key]; if (!n || over(b)) return; emit(b, "trigger", { key, depth: 1 }); const y = api(b, 1, key); for (let i = 0; i < times && !over(b); i++) y.zap(n, "slash"); };
+      if (b.attacks === 1) { rake("fork", 1); rake("claw", 3); }
+      rake("rend", 3);
     }
     if (info.type === "power" || info.exhaust) { b.gone.push(item); emit(b, "gone", { id: item.id }); } else b.disc.push(item);
     x.after();
@@ -606,6 +638,6 @@
     return { nodes };
   }
 
-  globalThis.HeroMakerEngine = Object.freeze({ SCHOOLS, TYPES, KEYWORDS, GROWTH, TUNE, needsAim, buildMap, shot, CARDS, COVERS, POWERS, FOES, ACTS, RELICS, POTIONS, HAND_MAX, CARD_IDS: BY_ID, card, canUpgrade, describe, start, play, endTurn, drink, preview, lockOf, intentOf, incoming, aimAt, wire, over, won,
+  globalThis.HeroMakerEngine = Object.freeze({ SCHOOLS, FORMS, formSum, stageOf, TYPES, KEYWORDS, GROWTH, TUNE, needsAim, buildMap, shot, CARDS, COVERS, POWERS, FOES, ACTS, RELICS, POTIONS, HAND_MAX, CARD_IDS: BY_ID, card, canUpgrade, describe, start, play, endTurn, drink, preview, lockOf, intentOf, incoming, aimAt, wire, over, won,
     linked, linksIn, schoolsOf, canFuse, fuseResult, rollCards, starter, copy });
 })();

@@ -9,7 +9,8 @@
     earth: ["#f0c47c", "#dca35c", "#7a4d28", "#fff0cf"], electric: ["#b592ee", "#8f66d6", "#3c2580", "#ffe93d"], muscle: ["#ffb3a4", "#ff8d7a", "#c01f26", "#fff1e8"], none: ["#efe7d6", "#ddd2bb", "#a89a7d", "#ffffff"],
   };
   const inkVars = ([sky, ray, dot, pop]) => `--sky:${sky};--ray:${ray};--dot:${dot};--pop:${pop}`;
-  const coverVars = element => { const effect = rules.EFFECTS[element]; return effect ? inkVars([effect.color, effect.light, effect.dark, "#fff"]) : inkVars(["#ff5a4a", "#e3262e", "#8f1410", "#fff"]); };
+  const FORM_INKS = { claw: ["#ff5a3c", "#e3262e", "#2a0a10", "#fff"], wild: ["#ffcf1f", "#e3262e", "#2a0a10", "#fff"], palm: ["#9fe8ff", "#3f8bff", "#123a9c", "#fff"], mech: ["#2f6bea", "#1f4fd8", "#0a1740", "#8ff6ff"] };
+  const coverVars = element => { const effect = rules.EFFECTS[element]; return FORM_INKS[element] ? inkVars(FORM_INKS[element]) : effect ? inkVars([effect.color, effect.light, effect.dark, "#fff"]) : inkVars(["#ff5a4a", "#e3262e", "#8f1410", "#fff"]); };
 
   // ── 封面圖：第一次要用才拍；英雄變了就重拍，舊圖先撐著 ──
   const shots = new Map(), queue = new Set();
@@ -19,6 +20,9 @@
     const shot = shots.get(element);
     if (shot) document.querySelectorAll(`.cover-art[data-cover="${element}"]`).forEach(box => { if (box.dataset.shot !== shot.key) { box.dataset.shot = shot.key; box.innerHTML = layers(shot); } });
   }
+  // 變身專屬牌：不管現在練到哪，牌上一定是變身後的樣子
+  const FORM_LOOK = { claw: ["claw", 2], wild: ["claw", 3], palm: ["mech", 2], mech: ["mech", 3] };
+  const dressAs = element => { if (!FORM_LOOK[element]) return look; const [form, stage] = FORM_LOOK[element]; return { ...look, physique: { ...look.physique, form, stage, grow: {} } }; };
   async function work() {
     if (working) return;
     working = true;
@@ -30,7 +34,7 @@
         const [element] = queue, key = lookKey;
         queue.delete(element);
         if (shots.get(element)?.key === key) continue;
-        shots.set(element, { key, ...art.renderCover(element, look, rules.EFFECTS) });
+        shots.set(element, { key, ...art.renderCover(element, dressAs(element), rules.EFFECTS) });
         paint(element);
         await new Promise(done => setTimeout(done, 30));
       }
