@@ -781,6 +781,33 @@
   for (const card of CARDS) {
     CARD_BY_ID[`${card.id}_up`] = { ...card, id: `${card.id}_up`, base: card.id, plus: true, name: `${card.name}＋`, training: Math.round((card.training || 0) * 1.35) };
   }
+  // 封面卡：只能靠合成拿到，不進抽牌池。兩張牌的屬性照 FUSIONS 混合，同屬性就是純屬性封面。
+  const COVER_BOOST = {
+    fire: ["火力全開", { power: 5 }, "energy"], water: ["怒濤萬里", { guard: 3, speed: 2 }, "spirit"], air: ["御風而行", { speed: 5 }, "draw"],
+    earth: ["不動如山", { guard: 5 }, "spirit"], electric: ["一閃電光", { speed: 3, power: 2 }, "energy"],
+    explosion: ["爆炸頭條", { power: 6 }, "draw"], magma: ["岩漿暴走", { power: 4, guard: 2 }, "energy"], steam: ["蒸氣沸騰", { power: 3, speed: 3 }, "spirit"],
+    plasma: ["電漿超載", { power: 3, speed: 3 }, "energy"], rain: ["傾盆大雨", { speed: 3, guard: 3 }, "draw"], mud: ["泥沼亂鬥", { guard: 6 }, "spirit"],
+    thunder_rain: ["雷雨狂奏", { power: 2, speed: 4 }, "draw"], sandstorm: ["沙暴降臨", { guard: 3, power: 3 }, "draw"],
+    storm: ["風暴之眼", { speed: 6 }, "energy"], magnetism: ["磁力全吸", { power: 2, guard: 4 }, "spirit"],
+  };
+  const COVER_SHOUT = { energy: { text: "精神喊話：本回合獲得 1 點能量", energy: 1 }, draw: { text: "精神喊話：抽 2 張牌", draw: 2 }, spirit: { text: "精神喊話：恢復 5 點精神", spirit: 5 } };
+  const STAT_NAME = { power: "力量", speed: "速度", guard: "防禦" };
+  const RECIPE_OF = Object.fromEntries(Object.entries(FUSIONS).map(([pair, id]) => [id, pair.split("+")]));
+  const COVERS = Object.entries(COVER_BOOST).map(([element, [name, stats, shout]]) => {
+    const recipe = RECIPE_OF[element] ?? [element, element], pure = recipe[0] === recipe[1];
+    const elements = pure ? { [element]: 3 } : { [recipe[0]]: 2, [recipe[1]]: 2 };
+    return {
+      id: `cover_${element}`, cover: element, recipe, group: "封面", name, cost: 2, targets: [...ALL_PARTS], conditionText: "任意部位",
+      effect: { ...stats, size: .3, elements }, training: pure ? 40 : 44, risk: 0, recipeRole: "收尾", spiritShout: COVER_SHOUT[shout],
+      tags: [...Object.entries(elements).map(([id, amount]) => ({ text: `${BASE_ELEMENTS[id].name} +${amount}`, kind: "element" })),
+        ...Object.entries(stats).map(([id, amount]) => ({ text: `${STAT_NAME[id]} +${amount}` }))],
+      prompt: "這一期的封面，就是我！", reaction: `${name}！`, accent: EFFECTS[element].color,
+    };
+  });
+  for (const card of COVERS) {
+    CARD_BY_ID[card.id] = card;
+    CARD_BY_ID[`${card.id}_up`] = { ...card, id: `${card.id}_up`, base: card.id, plus: true, name: `${card.name}＋`, training: Math.round(card.training * 1.35) };
+  }
   CARD_BY_ID.sore = { id: "sore", group: "狀態", name: "痠痛", cost: 0, targets: [], status: true, recipeRole: "", training: 0, conditionText: "打不出去",
     effect: {}, tags: [{ text: "佔一張手牌", kind: "bad" }], prompt: "好痠……這張先放著。", reaction: "", accent: "#6f7480" };
   const MAX_SPIRIT = 30;
@@ -1326,6 +1353,7 @@
     訓練: { tone: "blue", hit: 1, push: 1.2, note: "操的：進度高，但這回合多扣 1 精神" },
     裝置: { tone: "yellow", brace: 3, note: "裝備：撐住 3（擋掉 3 點扣精神，沒用完的留到下一回合）" },
     恢復: { tone: "white", brace: 6, note: "休息：撐住 6（擋掉 6 點扣精神，沒用完的留到下一回合）" },
+    封面: { tone: "cover", brace: 4, note: "封面卡：合成才有的大招，撐住 4" },
     狀態: { tone: "gray", note: "機器塞給你的：打不出去，佔一張手牌，這場打完就消失" },
   };
   const MACHINES = [
@@ -1638,6 +1666,7 @@
   const PAYOFF = ["deep_freeze", "magma_core", "thunder_shower"];
   function rarityOf(card) {
     if (card.status) return "status";
+    if (card.cover) return "cover";
     if (card.cost >= 3 || PAYOFF.includes(baseId(card.id))) return "rare";
     if (card.recipeRole === "收尾" || card.spiritShout || (card.training || 0) >= 24 || (card.effect?.brain || 0) > 0) return "uncommon";
     return "common";
@@ -1847,6 +1876,25 @@
     deck[index] = `${deck[index]}_up`;
     return true;
   }
+  // 合成：兩張有屬性的牌 → 一張封面卡。能混合就混合，不能就是純屬性；兩張都升級過，封面也是升級版。
+  const canFuse = id => { const card = CARD_BY_ID[id]; return Boolean(card && !card.status && !card.cover && Object.keys(card.effect?.elements || {}).length); };
+  function fuseResult(first, second) {
+    if (!canFuse(first) || !canFuse(second)) return null;
+    const left = Object.keys(CARD_BY_ID[first].effect.elements), right = Object.keys(CARD_BY_ID[second].effect.elements);
+    // 雙屬性牌可能混出好幾種，固定照 FUSIONS 的順序挑第一種，先放哪張都一樣
+    const pairs = new Set(left.flatMap(a => right.map(b => [a, b].sort().join("+"))));
+    const element = FUSIONS[Object.keys(FUSIONS).find(pair => pairs.has(pair))] ?? left[0];
+    return `cover_${element}${CARD_BY_ID[first].plus && CARD_BY_ID[second].plus ? "_up" : ""}`;
+  }
+  const canFuseDeck = state => state.run.deck.length > 5 && state.run.deck.filter(canFuse).length >= 2;
+  function fuseCards(state, first, second) {
+    const deck = state.run.deck;
+    if (first === second || !canFuseDeck(state)) return null;
+    const result = fuseResult(deck[first], deck[second]);
+    if (!result) return null;
+    state.run.deck = [...deck.filter((_, index) => index !== first && index !== second), result];
+    return result;
+  }
   function removeCard(state, index) {
     const deck = state.run.deck;
     if (deck.length <= 5 || index < 0 || index >= deck.length) return false;
@@ -1949,7 +1997,7 @@
     GRID, PART_CELLS, cardShape, gridPlacements, previewGridPlacement, freshMastery,
     RUN, ACT_FOES, STARTER_DECK, RELICS, POTIONS, RUN_EVENTS, MACHINE_BY_ID, machineOf, foeIntent, rarityOf, baseId, rollCards, gainRelic,
     buildMap, nodeOf, openNodes, createRun, drawCards, drawPerTurn, startFight, winFight, openChest, takeReward, afterShowdown, nextAct, enterNode, leaveNode,
-    restHeal, restSleep, canUpgrade, upgradeCard, removeCard, makeShop, buyShop, usePotion, rollRunEvent, resolveRunEvent,
+    restHeal, restSleep, canUpgrade, upgradeCard, COVERS, canFuse, canFuseDeck, fuseResult, fuseCards, removeCard, makeShop, buyShop, usePotion, rollRunEvent, resolveRunEvent,
     TRAIN, GROUP_KIT, MACHINES, buildTrainingDeck, machineForDay, machineIntent, previewTrainingCard, trainingIncoming, playTrainingCard, endTrainingTurn
   });
 })();

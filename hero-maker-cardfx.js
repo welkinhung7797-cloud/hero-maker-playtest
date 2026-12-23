@@ -1,56 +1,114 @@
-/* 卡片特效：每張牌底下鋪一段循環動畫，打出去時同一段動畫在落點炸開。
-   動畫是用 00GameDevs VFX Library（MIT，見 assets/cardfx/LICENSE.txt）的 Three.js 特效事先算好的圖條：
-   一張圖 5 欄 × 4 列＝20 格，遊戲裡只播圖，不另外開 3D。要換某張牌的特效，改下面這張表就好。 */
+// 卡面：一張牌有多「完成」，畫就有多滿。
+//   普通＝報紙一格：平塗底＋網點　　少見＝多了爆炸框，線會抖　　大招＝放射線轉起來、道具衝出格子
+//   封面＝合成才有：整張漫畫封面，人物是玩家自己的英雄（由 hero-maker-cover-art.mjs 現拍）
 (() => {
-  "use strict";
-  const CARD_FX = {
-    // 餐點
-    chili_menu: "flame-surge", mud_mask: "quicksand-seal", cloud_candy: "wind-vortex", protein_tower: "golden-chain-rain",
-    frozen_pepper: "ice-shard", magma_core: "hellfire-pillar", bento_tower: "sacred-relic-descent", noodle_challenge: "tidal-surge",
-    ghost_pepper_wings: "fire-vortex", thunder_soda: "energy-burst", mochi_mountain: "revival-bloom", meteor_steak: "meteor-strike",
-    lava_hotpot: "flame-magic-bolt", snow_cone_tower: "frost-wheel", storm_ramune: "energy-vortex", iron_spinach: "thorn-crown",
-    midnight_ramen: "burning-ground", rainbow_jelly: "rainbow-flame", brain_fish_soup: "aegis-weave",
-    // 訓練
-    punch_bag: "rolling-fireburst", book_helmet: "prism-guard", frog_jump: "azure-sweep", hip_thrust: "dimensional-rend",
-    rain_dance: "thunderstorm", stone_skin: "shockwave", vacuum_drill: "black-hole", explosive_burpee: "starblade-explosion",
-    truck_pull: "dust-devil", headstand_pushup: "shockwave", wall_headbutt: "fire-explosion", sprint_ladder: "energy-sword-wave",
-    butt_bounce: "colorful-big-explosion", hero_landing: "hyperdimensional-meteor-arrow", tire_flip: "dust-devil",
-    rope_climb: "golden-chain-rain", balance_log: "verdant-restoration", shadow_boxing: "thousand-slashes",
-    neck_bridge: "dimensional-rend", mountain_sprint: "ice-pillar-skill", all_night_thesis: "arcane-arrow-rain",
-    // 裝置
-    static_patch: "energy-burst", weighted_suit: "dark-gravity-sphere", rocket_shoes: "lightning-fire-tornado",
-    thunder_shower: "thunder-strike", deep_freeze: "ground-freeze-study", crystal_helmet: "prism-parry", bubble_gloves: "aegis-weave",
-    spring_boots: "wind-vortex", magnet_gauntlet: "dark-gravity-sphere", jet_backpack: "fire-vortex", frost_visor: "ice-shield-study",
-    thunder_belt: "five-thunder-lances", stone_shoulders: "quicksand-seal", garage_workshop: "dark-lightning",
-    // 恢復
-    ice_bath: "ice-shatter", hero_yoga: "revival-bloom", rest_snack: "watercolor-rose", hot_spring: "tidal-surge",
-    deep_massage: "verdant-restoration", nap_pod: "rainbow-black-hole", stretch_band: "azure-sweep", herbal_tea: "venom-pool",
-    sauna_duel: "steam-jet", speed_chess: "celestial-arrow-rain"
+  const rules = globalThis.HeroMakerRules;
+  // 底色、放射線、網點、爆炸框：跟著牌的屬性走，合成時一眼看得出材料；沒屬性的牌跟牌種走
+  const INKS = {
+    fire: ["#ffd31e", "#ffb01c", "#ef3f2d", "#fff3c4"], water: ["#8fdcff", "#5bbcf5", "#1b5fc0", "#ffffff"], air: ["#c9fbf0", "#8be6d8", "#2f9f98", "#ffffff"],
+    earth: ["#f0c47c", "#dca35c", "#7a4d28", "#fff0cf"], electric: ["#a57be8", "#8358cc", "#3c2580", "#ffe93d"],
+    餐點: ["#ffc2b4", "#ff9f8d", "#e23b2e", "#fff6ea"], 訓練: ["#bcd0ff", "#93b0fb", "#1f4fd8", "#ffffff"],
+    裝置: ["#ffe88f", "#ffd84d", "#d99a00", "#fffbe6"], 恢復: ["#efe7d6", "#ddd2bb", "#a89a7d", "#ffffff"], 狀態: ["#8a8e99", "#777b86", "#4c4f58", "#b9bcc4"],
   };
-  const FALLBACK = { 餐點: "flame-surge", 訓練: "shockwave", 裝置: "energy-burst", 恢復: "verdant-restoration" };
-  const SLOW = { "watercolor-rose": 2600, "verdant-restoration": 2000, "ice-shield-study": 2000 };
-  const LOOP = 1700;
+  const glyphOf = id => rules.BASE_ELEMENTS[id]?.glyph ?? "";
 
-  const effectOf = (baseId, group) => CARD_FX[baseId] || FALLBACK[group] || "steam-jet";
-  const sheet = name => `url('assets/cardfx/${name}.webp')`;
-
-  /* 手牌一更新就整排重畫；延遲用現在時間推回去，動畫才會接著播，不會每次從頭跳 */
-  function backdrop(baseId, group) {
-    const name = effectOf(baseId, group), loop = SLOW[name] || LOOP;
-    return `<span class="card-fx" aria-hidden="true"><i style="background-image:${sheet(name)};--fx-loop:${loop}ms;--fx-at:${-Math.round(performance.now() % loop)}ms"></i></span>`;
+  // ── 封面圖：第一次要用才載入、才拍；英雄變了就重拍，舊圖先撐著 ──
+  const shots = new Map();
+  let look = null, lookKey = "", artModule = null, working = false;
+  const queue = new Set();
+  function paint(element) {
+    const shot = shots.get(element);
+    if (!shot) return;
+    document.querySelectorAll(`.cover-art[data-cover="${element}"]`).forEach(box => {
+      if (box.dataset.shot === shot.key) return;
+      box.dataset.shot = shot.key;
+      box.innerHTML = layers(shot);
+    });
+  }
+  const layers = shot => `<img class="cv-back" src="${shot.back}" alt="" draggable="false"><img class="cv-hero" src="${shot.hero}" alt="" draggable="false">`;
+  async function work() {
+    if (working) return;
+    working = true;
+    try {
+      artModule ??= import("./hero-maker-cover-art.mjs");
+      const art = await artModule;
+      await art.ready;
+      while (queue.size) {
+        const [element] = queue, key = lookKey;
+        queue.delete(element);
+        if (shots.get(element)?.key === key) continue;
+        shots.set(element, { key, ...art.renderCover(element, look, rules.EFFECTS) });
+        paint(element);
+        await new Promise(done => setTimeout(done, 30));
+      }
+    } catch (error) {
+      console.warn("封面畫不出來，改用平面底圖", error);
+      queue.clear();
+    } finally { working = false; }
+  }
+  function want(element) {
+    if (!look) look = rules.getHeroAppearance(rules.createFreshParts());
+    if (shots.get(element)?.key === lookKey) return;
+    queue.add(element);
+    void work();
+  }
+  let dressed = false;
+  function dress(read, refresh) {
+    if (dressed && !refresh) return;
+    dressed = true;
+    const appearance = read(), key = JSON.stringify(appearance);
+    if (key === lookKey) return;
+    look = appearance;
+    lookKey = key;
+    for (const element of shots.keys()) if (document.querySelector(`.cover-art[data-cover="${element}"]`)) want(element);
+  }
+  function coverArt(element) {
+    want(element);
+    const shot = shots.get(element);
+    return `<span class="cover-art" data-cover="${element}" ${shot ? `data-ready` : ""}>${shot ? layers(shot) : ""}</span><span class="cv-foil"></span>`;
   }
 
-  function burst(parent, x, y, baseId, group, big) {
-    const node = document.createElement("i");
-    node.className = `fx-burst${big ? " big" : ""}`;
-    node.style.left = `${x}px`;
-    node.style.top = `${y}px`;
-    const film = document.createElement("b");
-    film.style.backgroundImage = sheet(effectOf(baseId, group));
-    node.append(film);
+  const inkVars = ([sky, ray, dot, pop]) => `--sky:${sky};--ray:${ray};--dot:${dot};--pop:${pop}`;
+  function coverVars(element) {
+    const { color, light, dark } = rules.EFFECTS[element];
+    return inkVars([color, light, dark, "#fff"]);
+  }
+  function backdrop(card) {
+    if (card.cover) return `<span class="card-fx is-cover" style="${coverVars(card.cover)}">${coverArt(card.cover)}</span>`;
+    const elements = Object.keys(card.effect?.elements ?? {});
+    return `<span class="card-fx" style="${inkVars(INKS[elements[0]] ?? INKS[card.group] ?? INKS.恢復)}"><i class="fx-rays"></i><i class="fx-dots"></i><i class="fx-pop"></i></span>`
+      + (elements.length ? `<span class="fx-elements">${elements.map(id => `<b style="--sky:${rules.EFFECTS[id].color};--dot:${rules.EFFECTS[id].dark}">${glyphOf(id)}</b>`).join("")}</span>` : "");
+  }
+  const poster = card => `<div class="cover-poster rarity-cover" style="${coverVars(card.cover)}">${coverArt(card.cover)}<small>英雄製造所</small><strong>${card.name}</strong></div>`;
+
+  // ── 出牌 ──
+  const WORDS = { 餐點: "嗑！", 訓練: "喝！", 裝置: "鏘！", 恢復: "呼～", 封面: "轟！" };
+  function burst(parent, x, y, card) {
+    const element = card.cover ?? Object.keys(card.effect?.elements ?? {})[0], big = rules.rarityOf(card) === "rare" || card.cover;
+    const node = document.createElement("span");
+    node.className = `fx-burst ${big ? "big" : ""}`;
+    node.style.cssText = `left:${x}px;top:${y}px;${card.cover ? coverVars(card.cover) : inkVars(INKS[element] ?? INKS[card.group] ?? INKS.恢復)}`;
+    node.innerHTML = `<i></i><i></i><b>${WORDS[card.group] ?? "啪！"}</b>`;
     parent.append(node);
-    setTimeout(() => node.remove(), big ? 1000 : 760);
+    setTimeout(() => node.remove(), big ? 900 : 640);
+  }
+  function cutIn(parent, card) {
+    const node = document.createElement("div");
+    node.className = "cover-cutin";
+    node.style.cssText = coverVars(card.cover);
+    node.innerHTML = `<div>${coverArt(card.cover)}</div><strong>${card.name}</strong>`;
+    parent.append(node);
+    setTimeout(() => node.remove(), 1250);
   }
 
-  window.HeroMakerCardFx = { CARD_FX, effectOf, backdrop, burst };
+  // 游標在封面上移動：人物、背景、亮膜各走各的，看起來有厚度
+  document.addEventListener("pointermove", event => {
+    const card = event.target.closest?.(".rarity-cover");
+    if (!card) return;
+    const box = card.getBoundingClientRect();
+    card.style.setProperty("--mx", ((event.clientX - box.left) / box.width - .5).toFixed(3));
+    card.style.setProperty("--my", ((event.clientY - box.top) / box.height - .5).toFixed(3));
+  }, { passive: true });
+
+  globalThis.HeroMakerCardFx = { backdrop, poster, burst, cutIn, dress };
 })();

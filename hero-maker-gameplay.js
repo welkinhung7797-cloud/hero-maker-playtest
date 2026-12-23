@@ -260,7 +260,7 @@
     burst.style.top = `${y}px`;
     frame.append(burst);
     setTimeout(() => burst.remove(), 520);
-    cardFx?.burst(frame, x, y, rules.baseId(card.id), card.group, rules.rarityOf(card) === "rare");
+    cardFx?.burst(frame, x, y, card);
     const shown = state.studyDay ? [{ text: `頭腦 +${rules.studyEffect(card.effect).brain}` }] : card.tags;
     shown.forEach((tag, index) => floatText(x, y, tag.text, tag.kind, index));
   }
@@ -755,7 +755,8 @@
     }
     state.comboName = outcome.completes ? "套餐完成" : outcome.order === "wrong" ? "順序不對" : "套餐進行中";
     const shoutResult = { message: card.spiritShout?.text ?? "" };
-    if (rules.rarityOf(card) === "rare") ultimateStamp(card.name);
+    if (card.cover) cardFx?.cutIn(frame, card);
+    else if (rules.rarityOf(card) === "rare") ultimateStamp(card.name);
     const hairAfter = rules.getHairStyle(state.parts);
     const powersBefore = new Set(powerIdsBefore);
     const gained = rules.getPowers(state.parts).find(power => !powersBefore.has(power.id));
@@ -798,7 +799,7 @@
     }
   }
 
-  const toneClass = button => [...button.classList].find(name => name.startsWith("tone-")) ?? "";   // 分身要跟本尊同色
+  const toneClass = button => [...button.classList].filter(name => name.startsWith("tone-") || name.startsWith("rarity-")).join(" ");   // 分身要跟本尊同色
   async function animateCardFlight(card, cardButton, partElement) {
     if (!cardButton || !partElement) return;
     const from = cardButton.getBoundingClientRect();
@@ -1213,7 +1214,7 @@
       const fanY = Math.abs(centerOffset) * .14;
       return `
         <button
-          class="menu-card tone-${view.tone} ${card.plus ? "plus" : ""} ${card.status ? "status" : ""} ${isSelected ? "selected" : ""} ${lockReason ? "locked" : ""} ${view.fit ? `fit-${view.fit}` : ""} ${view.order === "wrong" ? "off-order" : ""} ${wipes ? "wipes" : ""}"
+          class="menu-card tone-${view.tone} rarity-${rules.rarityOf(card)} ${card.plus ? "plus" : ""} ${card.status ? "status" : ""} ${isSelected ? "selected" : ""} ${lockReason ? "locked" : ""} ${view.fit ? `fit-${view.fit}` : ""} ${view.order === "wrong" ? "off-order" : ""} ${wipes ? "wipes" : ""}"
           type="button"
           data-card-id="${card.id}"
           style="--card-accent:${card.accent};--fan-rotate:${fanRotate}deg;--fan-y:${fanY}cqw"
@@ -1222,11 +1223,11 @@
           aria-disabled="${Boolean(lockReason || state.busy || state.turnState !== "player" || state.trainingResolved)}"
           aria-label="${card.name}，消耗 ${card.cost} 能量"
         >
-          ${cardFx ? cardFx.backdrop(rules.baseId(card.id), card.group) : ""}
+          ${cardFx ? cardFx.backdrop(card) : ""}
           <span class="kc-art" aria-hidden="true">
             <i class="kc-rays"></i>
             <b class="kc-glyph">${getCardArtGlyph(card)}</b>
-            ${card.status ? "" : `<img class="kc-pic" src="assets/cards/cut/${rules.baseId(card.id)}.webp" alt="" loading="eager" draggable="false" onerror="this.remove()">`}
+            ${card.status || card.cover ? "" : `<img class="kc-pic" src="assets/cards/cut/${rules.baseId(card.id)}.webp" alt="" loading="eager" draggable="false" onerror="this.remove()">`}
             <em class="kc-group">${card.group}</em>
           </span>
           <span class="kc-cost" aria-hidden="true">${card.cost}</span>
@@ -2234,9 +2235,9 @@
     const where = card.status ? "這場打完就消失" : `${card.targets.length === ALL_PARTS.length ? "任意部位" : targetLabel(card.targets)}`;
     const more = `${card.group}${card.recipeRole ? `・${card.recipeRole}` : ""}｜${where}`;
     return `<button type="button" class="run-card tone-${kit.tone || "red"} rarity-${rarity} ${card.plus ? "plus" : ""}" data-act="${act}" data-id="${id}" data-index="${index}" title="${more}" ${disabled ? "disabled" : ""}>
-      ${cardFx ? cardFx.backdrop(rules.baseId(id), card.group) : ""}
+      ${cardFx ? cardFx.backdrop(card) : ""}
       <span class="rc-cost">${card.cost}</span>
-      <span class="rc-art">${card.status ? "" : `<img src="assets/cards/cut/${rules.baseId(id)}.webp" alt="" draggable="false" onerror="this.remove()">`}</span>
+      <span class="rc-art">${card.status || card.cover ? "" : `<img src="assets/cards/cut/${rules.baseId(id)}.webp" alt="" draggable="false" onerror="this.remove()">`}</span>
       ${rarity === "rare" ? '<em class="rc-ult">大招</em>' : ""}
       <strong>${card.name}</strong>
       <b>${card.status ? "打不出去" : `課表 +${progress}`}</b>
@@ -2328,11 +2329,12 @@
   }
 
   function restMarkup() {
-    const can = state.run.deck.some(id => rules.canUpgrade(id));
-    return `<div class="run-panel rest"><header><small>休息站</small><h2>休息一下</h2></header><p class="run-guide">兩件事只能選一件，選完就回到訓練路線</p>
+    const can = state.run.deck.some(id => rules.canUpgrade(id)), fuse = rules.canFuseDeck(state);
+    return `<div class="run-panel rest"><header><small>休息站</small><h2>休息一下</h2></header><p class="run-guide">三件事只能選一件，選完就回到訓練路線</p>
       <div class="choice-row">
         <button type="button" class="choice" data-act="rest-sleep" title="現在精神 ${state.morale} / ${state.maxMorale}；睡覺還會把全身負荷歸零"><b>睡覺</b><span>精神 +${Math.min(rules.restHeal(state), state.maxMorale - state.morale)}</span></button>
         <button type="button" class="choice" data-act="rest-train" title="升級後課表進度變 1.35 倍，黃牌白牌的撐住再 +3" ${can ? "" : "disabled"}><b>特訓</b><span>${can ? "挑一張牌變強" : "沒有能升級的牌"}</span></button>
+        <button type="button" class="choice fuse" data-act="rest-fuse" title="兩張有屬性的牌合成一張封面卡，封面人物就是你的英雄" ${fuse ? "" : "disabled"}><b>合成</b><span>${fuse ? "兩張牌變一張封面卡" : "至少要兩張有屬性的牌"}</span></button>
       </div></div>`;
   }
 
@@ -2364,7 +2366,28 @@
       </div><button type="button" class="run-go" data-act="new-run">養下一位英雄</button>`;
   }
 
+  function fuseMarkup(run) {
+    const picks = deckMode.picks, [first, second] = picks.map(index => run.deck[index]);
+    const result = picks.length === 2 ? rules.fuseResult(first, second) : null, card = result && CARD_BY_ID[result];
+    const slot = id => id ? runCard(id) : `<span class="fuse-slot">選一張</span>`;
+    return `<div class="deck-sheet fuse-sheet"><header><h2>合成封面卡</h2><button type="button" class="run-skip" data-act="deck-close">取消</button></header>
+      <div class="fuse-press">${slot(first)}<b class="fuse-sign">＋</b>${slot(second)}<b class="fuse-sign">＝</b>
+        ${card ? runCard(result) : '<span class="fuse-slot cover">封面</span>'}
+        <button type="button" class="fuse-go" data-act="fuse-go" ${card ? "" : "disabled"}>${card ? `合成「${card.name}」` : `再選 ${2 - picks.length} 張`}</button></div>
+      <div class="card-row wrap">${run.deck.map((id, index) => rules.canFuse(id)
+        ? runCard(id, { act: "fuse-pick", index }).replace('class="run-card', `class="${picks.includes(index) ? "picked " : ""}run-card`) : "").join("")}</div></div>`;
+  }
+
+  function coverMarkup() {
+    const card = CARD_BY_ID[deckMode.id];
+    return `<div class="cover-reveal">${cardFx.poster(card)}
+      <div class="cover-info"><h2>${card.name}</h2><p>${card.tags.map(tag => `<b>${tag.text}</b>`).join("")}</p><p>${card.spiritShout.text.replace("精神喊話：", "")}</p>
+      <button type="button" class="fuse-go" data-act="deck-close">收進牌組</button></div></div>`;
+  }
+
   function deckMarkup(run) {
+    if (deckMode.mode === "fuse") return fuseMarkup(run);
+    if (deckMode.mode === "cover") return coverMarkup();
     const mode = deckMode.mode, fighting = state.phase === "training";
     const title = { view: `牌組 ${run.deck.length} 張`, upgrade: "挑一張牌升級", remove: "挑一張牌丟掉" }[mode];
     const piles = mode === "view" && fighting ? `<p class="deck-note">這一場：牌庫 ${state.drawPile.length} 張、用過 ${state.discard.length} 張、手上 ${state.hand.length} 張。牌庫抽完會把用過的洗回來。</p>` : "";
@@ -2377,6 +2400,7 @@
     const run = state.run, layer = $("#runLayer");
     if (!run || !layer) return;
     const onMap = state.phase === "map";
+    cardFx?.dress(() => getHeroAppearance(state.parts), onMap);   // 封面人物跟著英雄長大，只在路線圖上換，打機器時不重畫
     layer.hidden = !onMap;
     const top = `${$(".game-header").offsetHeight}px`;
     layer.style.top = top;
@@ -2399,7 +2423,13 @@
     tip.hidden = !runTip;
     const deck = $("#deckOverlay");
     deck.hidden = !deckMode;
-    deck.innerHTML = deckMode ? deckMarkup(run) : "";
+    const sheet = deckMode ? deckMarkup(run) : "";
+    if (deck.dataset.markup !== sheet) {
+      const keep = deck.scrollTop;
+      deck.dataset.markup = sheet;
+      deck.innerHTML = sheet;
+      deck.scrollTop = keep;
+    }
     if (!onMap) return;
     const view = run.screen === "reward" && run.reward ? rewardMarkup(run) : run.screen === "rest" ? restMarkup() : run.screen === "shop" && run.shop ? shopMarkup(run)
       : run.screen === "event" && run.event ? eventMarkup(run) : run.screen === "over" ? overMarkup(run) : mapMarkup(run);
@@ -2468,7 +2498,18 @@
       else if (mode.from === "event") { const result = rules.resolveRunEvent(state, mode.choice, index); done = Boolean(result); if (done) { addLog(`事件：${result.message}`); sayHero(result.message); runTip = result.message; rules.leaveNode(state); } }
       if (done) { deckMode = null; meta?.sfx("train"); }
     } else if (state.phase !== "map") return;
-    else if (act === "node") {
+    else if (act === "fuse-pick") {
+      const picks = deckMode.picks;
+      deckMode.picks = picks.includes(index) ? picks.filter(item => item !== index) : [...picks, index].slice(-2);
+      meta?.sfx("click");
+    } else if (act === "fuse-go") {
+      const id = rules.fuseCards(state, ...deckMode.picks);
+      if (!id) return;
+      addLog(`合成封面卡：${CARD_BY_ID[id].name}`);
+      deckMode = { mode: "cover", id };
+      meta?.sfx("crit");
+      rules.leaveNode(state);
+    } else if (act === "node") {
       if (mapTravel !== id && travelTo(id)) return;
       mapTravel = null;
       const node = rules.enterNode(state, id);
@@ -2483,6 +2524,7 @@
     else if (act === "leave-node") rules.leaveNode(state);
     else if (act === "rest-sleep") { rules.restSleep(state); addLog("休息站睡覺"); meta?.sfx("eat"); sayHero("睡飽了！"); rules.leaveNode(state); }
     else if (act === "rest-train") deckMode = { mode: "upgrade", from: "rest" };
+    else if (act === "rest-fuse") deckMode = { mode: "fuse", picks: [] };
     else if (act === "buy-card" || act === "buy-relic" || act === "buy-potion") { if (rules.buyShop(state, act.slice(4), index)) meta?.sfx("click"); }
     else if (act === "shop-remove") deckMode = { mode: "remove", from: "shop" };
     else if (act === "event") {
