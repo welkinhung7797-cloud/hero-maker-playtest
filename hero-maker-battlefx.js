@@ -8,7 +8,7 @@
     const ctx = canvas.getContext("2d");
     let items = [], on = false, last = 0, W = 0, H = 0, u = 1, armor = 0, aura = 0, time = 0, target = 0, foes = [];
     const show = { armor: 0, aura: 0 }, spots = { hero: [.28, .5], foes: [[.72, .5]] }, feet = { hero: [.28, .84], foes: [[.72, .84]] };
-    const at = who => { const [x, y] = who === "hero" ? spots.hero : spots.foes[target] ?? spots.foes[0]; return [x * W, y * H]; };
+    const at = who => { const [x, y] = who === "hero" ? spots.hero : spots.foes[target] ?? spots.foes[0] ?? [.72, .5]; return [x * W, y * H]; };
     function poly(points, fill, line = 3) {
       ctx.beginPath();
       points.forEach(([x, y], i) => ctx[i ? "lineTo" : "moveTo"](x, y));

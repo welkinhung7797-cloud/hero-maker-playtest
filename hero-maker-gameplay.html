@@ -19,7 +19,7 @@
 <body>
   <main class="viewport">
     <section class="game-frame" id="gameFrame" aria-label="英雄製造所">
-      <!-- 戰鬥：整個畫面就是擂台。英雄在左、怪人在右、手牌在下 -->
+      <!-- 戰鬥：整個畫面就是擂台。英雄在左、對手在右、手牌在下 -->
       <section class="hm-battle" id="hmBattle">
         <div class="hm-sky" aria-hidden="true"></div>
         <div class="hm-floor" aria-hidden="true"></div>
@@ -29,6 +29,7 @@
 
         <div class="hm-unit hero" id="hmHero"></div>
         <div class="hm-foes" id="hmFoes"></div>
+        <svg class="hm-arrow" id="hmArrow" viewBox="0 0 100 56.25" preserveAspectRatio="none" aria-hidden="true"></svg>
         <div class="hm-powers" id="hmPowers"></div>
         <div class="hm-chain" id="hmChain" aria-live="off"></div>
 
@@ -42,7 +43,7 @@
         <div class="hm-banner" id="hmBanner" role="status"></div>
       </section>
 
-      <!-- 戰鬥以外：地圖、選牌、強化、合成、福利社… -->
+      <!-- 戰鬥以外：地圖、劇情、特訓、事件、選牌、升級、合成、福利社… -->
       <section class="hm-screen" id="hmScreen" hidden></section>
 
       <header class="hm-top" id="hmTop"></header>
@@ -54,6 +55,8 @@
   <script src="hero-maker-store.js"></script>
   <script src="hero-maker-rules.js"></script>
   <script src="hero-maker-engine.js"></script>
+  <script src="hero-maker-story.js"></script>
+  <script src="hero-maker-icons.js"></script>
   <script src="hero-maker-save.js"></script>
   <script src="hero-maker-meta.js"></script>
   <script src="hero-maker-cardfx.js"></script>

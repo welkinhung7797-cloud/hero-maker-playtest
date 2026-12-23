@@ -219,9 +219,9 @@
       <div class="settings-card intro-card">
         <h2>三件事就能開始</h2>
         <ol>
-          <li><b>點發亮的站</b>，一路往上走到魔王。</li>
-          <li><b>點牌就出牌</b>，把怪人打到沒血就贏。</li>
-          <li>每張牌都有<b>流派</b>。同流派的牌湊在一起，會一張接一張連鎖。</li>
+          <li><b>在地圖上選路</b>，往上走 15 層，最後面對魔王。</li>
+          <li><b>訓練讓你成長</b>。力氣、速度、體格、腦袋、魅力，練到 3、7、12 就會突破。</li>
+          <li><b>對手頭上寫著下一招</b>。該格擋就格擋，能攻擊就攻擊。</li>
         </ol>
         <div class="title-actions"><button id="introClose" type="button" class="primary">出發</button></div>
       </div>
@@ -285,7 +285,7 @@
   async function showTitle() {
     show("title");
     const saved = globalThis.HeroMakerSave?.load();
-    $("#titleStart").textContent = saved && saved.run.screen !== "over" && (saved.run.act > 1 || saved.run.visited.length > 0) ? `繼續養成（第 ${saved.run.act} 幕・第 ${saved.run.visited.length} 站）` : "開始養成";
+    $("#titleStart").textContent = saved && saved.run.screen !== "over" && (saved.run.act > 1 || saved.run.visited.length > 0) ? `繼續養成（第 ${saved.run.act} 幕・第 ${(saved.run.act - 1) * 16 + saved.run.visited.length} 層）` : "開始養成";
     $("#titleOffice").textContent = `${rankName()}｜事務所第 ${level()} 級｜名聲 ${data.fame}｜已畢業 ${data.hall.length} 位英雄`;
     try {
       const view = await viewer("titleHero");

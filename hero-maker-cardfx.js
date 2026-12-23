@@ -53,10 +53,10 @@
   const coverArt = element => { want(element); const shot = shots.get(element); return `<span class="cover-art" data-cover="${element}">${shot ? layers(shot) : ""}</span><span class="cv-foil"></span>`; };
 
   // 牌上的字：數字比原本高＝綠、低＝紅；強化會變的數字加底線；流派關鍵字上色
-  const WORDS = { 燃燒: "fire", 引爆: "fire", 冰凍: "water", 結凍: "water", 凍住: "water", 落雷: "electric", 連擊: "electric", 多抽: "air", 力量: "muscle" };
-  const wordy = text => text.replace(/燃燒|引爆|冰凍|結凍|凍住|落雷|連擊|多抽|力量/g, word => `<em class="w-${WORDS[word]}">${word}</em>`);
+  const WORDS = { 燃燒: "fire", 引爆: "fire", 冰凍: "water", 結凍: "water", 抽: "air", 力量: "muscle", 格擋: "earth", 易傷: "muscle", 虛弱: "electric", 脆弱: "electric", 消耗: "key" };
+  const wordy = text => text.replace(/燃燒|引爆|冰凍|結凍|力量|格擋|易傷|虛弱|脆弱|消耗/g, word => `<em class="w-${WORDS[word]}">${word}</em>`);
   const textOf = (id, b = null) => engine.describe(id, b).map(part => part.t ? wordy(part.t) : `<b class="${part.n > part.base ? "up" : part.n < part.base ? "down" : ""} ${part.up ? "plus" : ""}">${part.n}</b>`).join("")
-    .split(/(?<=[，；：])/).map(clause => `<span class="cl">${clause}</span>`).join("");          // 換行只在標點後面，不會把「燃燒」切成兩半
+    .split(/(?<=[，。])/).map(clause => `<span class="cl">${clause}</span>`).join("");          // 換行只在標點後面，不會把「燃燒」切成兩半
 
   function face(id, { b = null, live = "" } = {}) {
     const info = engine.card(id), school = info.school && engine.SCHOOLS[info.school];

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "./assets/vendor/three-r160/OrbitControls.js";
 import { VILLAIN_PALETTES } from "./hero-maker-hero-cel.mjs";
 import { preloadRig, createRigHero } from "./hero-maker-hero-rig.mjs";
+import { createProp } from "./hero-maker-props.mjs";
 
 await preloadRig();
 
@@ -192,9 +193,9 @@ export function mountBattleArena(viewport, heroAppearance) {
   const enemies = [], enemyCache = new Map();
   let foes = [];                                               // 這一場站在台上的怪人
   // 同一個配色可能同時站兩隻，所以連第幾隻一起當鑰匙
-  function enemyAt(slot, index) {
-    const key = `${slot}:${index}`;
-    if (!enemyCache.has(key)) enemyCache.set(key, createRigHero({ palette: VILLAIN_PALETTES[index] }));
+  function enemyAt(slot, index, art, count, flip) {
+    const key = art ? `${slot}:${art}:${count}` : `${slot}:${index}`;
+    if (!enemyCache.has(key)) enemyCache.set(key, art ? createProp(art, { tall: count > 1 ? 2.1 : 2.75, wide: [3.3, 2.05, 1.6][count - 1], flip }) : createRigHero({ palette: VILLAIN_PALETTES[index] }));
     if (!enemies[slot]) enemies[slot] = fighter(enemyCache.get(key), 1);
     else { scene.remove(enemies[slot].avatar.root); enemies[slot].avatar = enemyCache.get(key); scene.add(enemies[slot].avatar.root); }
     return enemies[slot];
@@ -266,7 +267,8 @@ export function mountBattleArena(viewport, heroAppearance) {
     const root = unit.avatar.root;
     root.position.set(x, y, unit.side * -0.2 - (unit.depth ?? 0));
     root.scale.setScalar(unit.size);
-    root.rotation.set(0, -unit.side * 0.95, lean);
+    root.rotation.set(0, unit.avatar.flat ? 0 : -unit.side * 0.95, unit.avatar.flat ? 0 : lean);
+    unit.avatar.tint?.(unit.frozen ? "#8fd2ff" : "#ffffff");
     if (unit.frozen) {                                         // 結凍：動作停在這一格，只剩發抖
       root.position.x += Math.sin(time * 70) * 0.012;
       unit.avatar.update(unit.parts, unit.frozen, 0, "hurt");
@@ -279,7 +281,7 @@ export function mountBattleArena(viewport, heroAppearance) {
     }
     unit.avatar.bounds.getSize(size);
     unit.shadow.position.x = x;
-    unit.shadow.scale.set(Math.max(0.7 * unit.size, size.x * 0.45), 0.42, 1);
+    unit.shadow.scale.set(Math.max(0.7 * unit.size, size.x * 0.45), unit.avatar.flat ? 0.2 : 0.42, 1);
   }
 
   const runner = loop((time, dt) => {
@@ -313,8 +315,8 @@ export function mountBattleArena(viewport, heroAppearance) {
     // list：[{ parts, palette, size }]，照順序從左排到右
     setEnemies(list) {
       hero.home = HERO_HOME[list.length - 1]; hero.goal = null;
-      foes = list.map(({ parts, palette = 0, size: scale = 1 }, slot) => {
-        const foe = enemyAt(slot, palette % VILLAIN_PALETTES.length);
+      foes = list.map(({ parts, palette = 0, size: scale = 1, art, flip }, slot) => {
+        const foe = enemyAt(slot, palette % VILLAIN_PALETTES.length, art, list.length, flip);
         Object.assign(foe, { parts, size: scale, home: FOE_HOME[list.length - 1][slot], depth: list.length > 1 ? slot % 2 * 0.8 : 0, action: null, state: "idle", frozen: 0, fade: 0 });
         foe.avatar.root.visible = true;
         foe.avatar.update(parts, 0, 0, "idle");
