@@ -259,7 +259,7 @@
   let at = 0;                                                    // 這個事件發生在第幾隻怪人身上
   let lastDown = 0;
   const ACT = {
-    turn() { chain = 0; dealt = 0; banner("你的回合", "mine", 700); return 200; },
+    turn() { chain = 0; dealt = 0; banner("你的回合", "yours", 700); return 200; },
     draw(e) { const item = b.hand.concat(b.disc, b.gone, b.draw).find(one => one.u === e.u); if (item) addCard(e.u, item.id); sfx("pick"); if (e.extra1) bounce($("#hmDraw")); return e.extra1 ? 90 : 60; },
     shuffle() { bounce($("#hmDraw")); return 90; },
     full() { banner("手牌滿了（10 張）", "small", 700); return 60; },
