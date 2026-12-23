@@ -231,6 +231,17 @@ export function mountBattleArena(viewport, heroAppearance) {
         lean = unit.side * 0.2 * k;
         pose = "hurt";
         if (unit.t > 0.4) unit.action = null;
+      } else if (type === "flurry") {                          // 衝過去站定連打，打完才退回來
+        const { hold } = unit.action, reachX = other.side * HOME - other.side * 1.75;
+        const go = unit.t < 0.1 ? unit.t / 0.1 : unit.t < hold ? 1 : Math.max(0, 1 - (unit.t - hold) / 0.18);
+        x = THREE.MathUtils.lerp(unit.side * HOME, reachX, go * go * (3 - 2 * go));
+        const beat = Math.floor(unit.t / 0.17);
+        pose = unit.t < hold ? (beat % 2 ? "raise" : "cross") : "idle";
+        if (unit.t > hold + 0.2) unit.action = null;
+      } else if (type === "cast") {
+        y = Math.sin(Math.min(unit.t / 0.32, 1) * Math.PI) * 0.16;
+        pose = unit.t < 0.36 ? unit.action.pose : "idle";
+        if (unit.t > 0.4) unit.action = null;
       } else if (type === "dodge") {
         const k = Math.sin(Math.min(unit.t / 0.4, 1) * Math.PI);
         x = unit.side * (HOME + 0.7 * k);
@@ -244,7 +255,10 @@ export function mountBattleArena(viewport, heroAppearance) {
     const root = unit.avatar.root;
     root.position.set(x, y, unit.side * -0.2);
     root.rotation.set(0, -unit.side * 0.95, lean);
-    unit.avatar.update(unit.parts, time + (unit.side > 0 ? 1.7 : 0), dt, pose);
+    if (unit.frozen) {                                         // 結凍：動作停在這一格，只剩發抖
+      root.position.x += Math.sin(time * 70) * 0.012;
+      unit.avatar.update(unit.parts, unit.frozen, 0, "hurt");
+    } else unit.avatar.update(unit.parts, time + (unit.side > 0 ? 1.7 : 0), dt, pose);
     unit.avatar.bounds.getSize(size);
     unit.shadow.position.x = x;
     unit.shadow.scale.set(Math.max(0.7, size.x * 0.45), 0.42, 1);
@@ -294,8 +308,20 @@ export function mountBattleArena(viewport, heroAppearance) {
       enemy.t = 0;
       if (!hits) { hero.action = { type: "dodge" }; hero.t = 0; }
     },
+    flurry(who, hold = 0.3) {
+      const unit = who === "hero" ? hero : enemy;
+      if (unit.action?.type === "flurry") { unit.action.hold = Math.max(unit.action.hold, Math.min(unit.t, unit.action.hold) + hold); return; }
+      unit.action = { type: "flurry", hold }; unit.t = 0;
+    },
+    cast(who, pose = "victory") { const unit = who === "hero" ? hero : enemy; if (unit.action?.type !== "flurry") { unit.action = { type: "cast", pose }; unit.t = 0; } },
+    hurt(who, power = 1) {
+      const unit = who === "hero" ? hero : enemy;
+      if (unit.action?.type !== "flurry") { unit.action = { type: "hit" }; unit.t = 0; }
+      shake = Math.min(2.4, shake + power);
+    },
+    freeze(on) { enemy.frozen = on ? 3 : 0; enemy.action = null; },
     finish(victory) { hero.state = victory ? "win" : "lose"; enemy.state = victory ? "lose" : "win"; },
-    reset() { hero.state = enemy.state = "idle"; hero.action = enemy.action = null; },
+    reset() { hero.state = enemy.state = "idle"; hero.action = enemy.action = null; enemy.frozen = 0; },
     onImpact(handler) { listener = handler; },
     screenPoint(who) {
       const unit = who === "hero" ? hero : enemy;
@@ -303,6 +329,13 @@ export function mountBattleArena(viewport, heroAppearance) {
       const chest = unit.avatar.bones.spine_03.getWorldPosition(new THREE.Vector3());
       const point = head.setY(head.y + (head.y - chest.y) * 2.1).project(camera);
       return { x: (point.x + 1) / 2, y: (1 - point.y) / 2 };
+    },
+    // 身體中間和腳底的位置（站在原位時）：打擊從中間炸開，火和冰從腳底長
+    bodyPoint(who) {
+      const unit = who === "hero" ? hero : enemy;
+      const waist = unit.avatar.bones.spine_01.getWorldPosition(new THREE.Vector3());
+      const at = y => { const point = new THREE.Vector3(unit.side * HOME, y, 0).project(camera); return [(point.x + 1) / 2, (1 - point.y) / 2]; };
+      return { waist: at(unit.state === "lose" ? 1 : waist.y + 0.25), feet: at(0) };
     },
     setPose() {}, setBaseline() {}, setAngle() {},
   };

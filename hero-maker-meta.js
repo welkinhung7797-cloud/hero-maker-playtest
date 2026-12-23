@@ -39,7 +39,7 @@
   const RANKS = ["巷口事務所", "社區英雄站", "市立英雄署", "全國英雄局", "傳說製造所"];
   const level = () => Math.floor(data.fame / 4);
   const rankName = () => RANKS[Math.min(RANKS.length - 1, Math.floor(level() / 2))];
-  const perks = () => ({ hp: level() * 4, power: level() * 0.5 });
+  const perks = () => ({ hp: level() * 2, power: 0 });
   const grade = wins => wins >= 10 ? "S" : wins >= 8 ? "A" : wins >= 6 ? "B" : wins >= 4 ? "C" : "D";
 
   let audio = null, master = null, musicGain = null, musicTimer = null, step = 0;
@@ -93,12 +93,23 @@
     dodge: t => { noise(t + 0.05, 0.2, 0.18, 4200); tone(700, t + 0.05, 0.16, "sine", 0.1, 1.9); },
     win: t => [523, 659, 784, 1047].forEach((f, i) => tone(f, t + i * 0.11, 0.22, "square", 0.16)),
     lose: t => [392, 330, 262, 196].forEach((f, i) => tone(f, t + i * 0.16, 0.28, "triangle", 0.2)),
+    chain: (t, n = 0) => { const f = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760, 2093][Math.min(10, n)]; tone(f, t, 0.1, "square", 0.13); tone(f * 1.5, t + 0.03, 0.08, "triangle", 0.09); },
+    punch: (t, n = 0) => { noise(t, 0.1, 0.5, 900 + n * 90); tone(150 + n * 12, t, 0.13, "sine", 0.45, 0.35); },
+    heavy: t => { noise(t, 0.3, 0.75, 700); tone(95, t, 0.4, "sine", 0.6, 0.35); tone(240, t, 0.12, "sawtooth", 0.2, 0.3); },
+    fire: t => { noise(t, 0.28, 0.32, 1300); tone(180, t, 0.25, "sawtooth", 0.1, 1.8); },
+    zap: (t, n = 0) => { noise(t, 0.08, 0.34, 6000); tone(1400 + n * 90, t, 0.12, "sawtooth", 0.13, 0.15); },
+    ice: t => { [1760, 2217, 2637].forEach((f, i) => tone(f, t + i * 0.035, 0.16, "triangle", 0.1)); },
+    freeze: t => { noise(t, 0.35, 0.4, 7000); [2637, 2093, 1568, 1047].forEach((f, i) => tone(f, t + i * 0.06, 0.3, "triangle", 0.14)); tone(70, t + 0.2, 0.4, "sine", 0.5, 0.5); },
+    block: t => { tone(330, t, 0.07, "square", 0.12); noise(t, 0.05, 0.22, 2600); tone(495, t + 0.05, 0.1, "square", 0.09); },
+    muscle: t => { tone(147, t, 0.22, "sawtooth", 0.2, 2); tone(220, t + 0.1, 0.2, "square", 0.12, 1.5); },
+    hammer: (t, n = 0) => { noise(t, 0.12, 0.6, 2200); tone(392 * Math.pow(1.26, n), t, 0.28, "square", 0.16); tone(110, t, 0.2, "sine", 0.5, 0.5); },
+    shine: t => [784, 988, 1175, 1568, 1976].forEach((f, i) => tone(f, t + i * 0.055, 0.32, "square", 0.12)),
     graduate: t => [523, 659, 784, 659, 784, 1047, 1319].forEach((f, i) => tone(f, t + i * 0.12, 0.3, "square", 0.15)),
   };
-  function sfx(name) {
+  function sfx(name, step = 0) {
     if (!ensureAudio() || !SOUNDS[name]) return;
     if (audio.state === "suspended") void audio.resume();
-    SOUNDS[name](audio.currentTime + 0.01);
+    SOUNDS[name](audio.currentTime + 0.01, step);
   }
   const BASS = [131, 131, 175, 175, 196, 196, 175, 147];
   const LEAD = [[523, 659, 784, 659], [523, 659, 784, 1047], [698, 880, 1047, 880], [698, 880, 1047, 1175],
@@ -209,8 +220,8 @@
         <h2>三件事就能開始</h2>
         <ol>
           <li><b>點發亮的站</b>，一路往上走到魔王。</li>
-          <li>遇到機器，<b>把牌拖到英雄身上</b>，把機器的課表打滿就贏。</li>
-          <li><b>精神</b>整輪共用，扣到 0 就結束。</li>
+          <li><b>點牌就出牌</b>，把怪人打到沒血就贏。</li>
+          <li>每張牌都有<b>流派</b>。同流派的牌湊在一起，會一張接一張連鎖。</li>
         </ol>
         <div class="title-actions"><button id="introClose" type="button" class="primary">出發</button></div>
       </div>
@@ -297,7 +308,7 @@
 
   async function showHall() {
     show("hall");
-    $("#hallSummary").textContent = `${rankName()}・事務所第 ${level()} 級（之後的英雄開局 HP +${perks().hp}、力量 +${perks().power}）`;
+    $("#hallSummary").textContent = `${rankName()}・事務所第 ${level()} 級（之後的英雄開局血量 +${perks().hp}）`;
     const list = $("#hallList");
     list.innerHTML = "";
     const view = await viewer("hallHero").catch(() => null);
@@ -441,19 +452,11 @@
     const log = globalThis.HeroMakerLog?.() ?? [];
     if (from === "game" || log.length) {
       const list = section(`這一輪的紀錄（${log.length} 筆，新的在上面）`, "journal-log");
-      if (!log.length) row(list, "還沒有紀錄", "出第一張牌之後，這裡會記下每一步", "locked");
+      if (!log.length) row(list, "還沒有紀錄", "打完第一場之後，這裡會記下每一步", "locked");
       for (const line of [...log].reverse()) {
         const [day, ...rest] = line.split("｜");
         row(list, day, rest.join("｜"), line.includes("★") ? "found" : "plain");
       }
-    }
-    const cards = rulesOf().CARDS ?? [];
-    const top = Math.max(0, ...cards.map(card => card.unlock ?? 0));
-    const office = section("事務所升級會多出來的牌（英雄畢業時，那一輪贏幾場就加幾點名聲；每 4 點升一級）", "journal-office");
-    for (let step = 1; step <= top; step += 1) {
-      const names = cards.filter(card => (card.unlock ?? 0) === step).map(card => card.name).join("、");
-      const open = level() >= step;
-      row(office, open ? `第 ${step} 級　已解鎖` : `第 ${step} 級　還差 ${step * 4 - data.fame} 點名聲`, names, open ? "found" : "locked");
     }
     for (const group of ["能力零件", "元素之軀", "特殊原型"]) {
       const title = document.createElement("h3");
@@ -603,8 +606,7 @@
     data.hall.length = Math.min(data.hall.length, 40);
     entry = { ...entry, code, found };
     persist();
-    const unlocked = (globalThis.HeroMakerRules?.CARDS ?? [])
-      .filter(card => (card.unlock ?? 0) > before && (card.unlock ?? 0) <= level()).map(card => card.name);
+    const unlocked = [];
     pendingGraduate = { entry, leveled: level() > before, unlocked };
     desktop?.achieve?.("FIRST_GRADUATE");
     if (entry.wins >= 10) desktop?.achieve?.("PERFECT_HERO");
@@ -637,8 +639,7 @@
     wipeArmed = false;
     $("#settingsWipe").textContent = "刪除全部紀錄";
     $("#settingsNote").textContent = desktop?.steamStatus?.() ?? "";
-    const fighting = document.querySelector("#battleScreen")?.hidden === false && document.querySelector("#resultOverlay")?.hidden !== false;
-    $("#settingsTitle").hidden = fighting || from === "title";
+    $("#settingsTitle").hidden = from === "title";
     $("#settingsJournal").hidden = from === "title";
     $("#settingsWipe").hidden = from !== "title";
     $("#volumeRange").value = Math.round(data.volume * 100);

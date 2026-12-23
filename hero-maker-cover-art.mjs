@@ -22,6 +22,7 @@ export const COVER_LOOK = {
   thunder_rain: { sky: "#33418f", ray: "#1f2763", dot: "#0f1338", pop: "#ffe96a", shot: "strike" },
   sandstorm:    { sky: "#ffcf6b", ray: "#e0983c", dot: "#8a5a24", pop: "#fff6dd", shot: "punch" },
   storm:        { sky: "#4ebac2", ray: "#2a7f9c", dot: "#26346e", pop: "#fff36a", shot: "leap" },
+  muscle:       { sky: "#ff5a4a", ray: "#e3262e", dot: "#8f1410", pop: "#ffe96a", shot: "punch", form: "steam" },
   magnetism:    { sky: "#ff6b86", ray: "#c8305c", dot: "#423f83", pop: "#b9f1fa", shot: "punch" },
 };
 // 每種鏡頭：動作、動作停在哪一格、身體轉向、鏡頭位置與看的點
@@ -92,6 +93,7 @@ function paintSky(ctx, look, seed) {
 }
 
 function setElement(appearance, element, effects) {
+  if (!effects[element]) return appearance;                 // 力量流沒有屬性，就是英雄本人
   const { color, light, dark, name } = effects[element];
   const dressed = part => ({ ...part, effectId: element, effectName: name, color, light, dark });
   return { ...appearance, arms: dressed(appearance.arms), head: dressed(appearance.head) };
@@ -128,7 +130,7 @@ export function renderCover(element, appearance, effects, override = {}) {
   behind.clear();
   // 屬性從畫面底邊往上竄，兩側高、中間低，把英雄夾在中間
   const plumes = PLUMES.map(([x, y, z, lean, size], i) => {
-    const plume = createCartoonFire(behind, element);
+    const plume = createCartoonFire(behind, look.form ?? element);
     plume.mesh.visible = true;
     plume.mesh.position.set(x, y, z);
     plume.mesh.rotation.set(0, i * 1.7, lean);
@@ -143,7 +145,7 @@ export function renderCover(element, appearance, effects, override = {}) {
 
   // 拳頭裹著屬性，往後拖出去
   hero.root.updateWorldMatrix(true, true);
-  const fists = ["hand_l", "hand_r"].map((name, i) => {
+  const fists = (look.form ? [] : ["hand_l", "hand_r"]).map((name, i) => {
     const flame = createCartoonFire(front, element), at = hero.bones[name].getWorldPosition(new THREE.Vector3());
     flame.mesh.visible = true;
     flame.mesh.position.copy(at).add(new THREE.Vector3((i ? -1 : 1) * .05, -.02, -.2));

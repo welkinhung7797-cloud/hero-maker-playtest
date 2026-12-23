@@ -1,31 +1,24 @@
-// 卡面：一張牌有多「完成」，畫就有多滿。
-//   普通＝報紙一格：平塗底＋網點　　少見＝多了爆炸框，線會抖　　大招＝放射線轉起來、道具衝出格子
-//   封面＝合成才有：整張漫畫封面，人物是玩家自己的英雄（由 hero-maker-cover-art.mjs 現拍）
+// 牌面：一張牌一個樣子，到處共用（手牌、獎勵、福利社、牌組、強化、合成）。
+// 底色＝流派；上緣和牌名＝種類（紅攻擊、藍招式、黃整場有效）；越稀有畫面越滿；封面卡整張是玩家自己的英雄。
 (() => {
-  const rules = globalThis.HeroMakerRules;
-  // 底色、放射線、網點、爆炸框：跟著牌的屬性走，合成時一眼看得出材料；沒屬性的牌跟牌種走
+  "use strict";
+  const engine = globalThis.HeroMakerEngine, rules = globalThis.HeroMakerRules;
+  // 底色、放射線、網點、爆炸框
   const INKS = {
-    fire: ["#ffd31e", "#ffb01c", "#ef3f2d", "#fff3c4"], water: ["#8fdcff", "#5bbcf5", "#1b5fc0", "#ffffff"], air: ["#c9fbf0", "#8be6d8", "#2f9f98", "#ffffff"],
-    earth: ["#f0c47c", "#dca35c", "#7a4d28", "#fff0cf"], electric: ["#a57be8", "#8358cc", "#3c2580", "#ffe93d"],
-    餐點: ["#ffc2b4", "#ff9f8d", "#e23b2e", "#fff6ea"], 訓練: ["#bcd0ff", "#93b0fb", "#1f4fd8", "#ffffff"],
-    裝置: ["#ffe88f", "#ffd84d", "#d99a00", "#fffbe6"], 恢復: ["#efe7d6", "#ddd2bb", "#a89a7d", "#ffffff"], 狀態: ["#8a8e99", "#777b86", "#4c4f58", "#b9bcc4"],
+    fire: ["#ffd31e", "#ffb01c", "#ef3f2d", "#fff3c4"], water: ["#a9e4ff", "#74c8f7", "#1b5fc0", "#ffffff"], air: ["#c9fbf0", "#8be6d8", "#2f9f98", "#ffffff"],
+    earth: ["#f0c47c", "#dca35c", "#7a4d28", "#fff0cf"], electric: ["#b592ee", "#8f66d6", "#3c2580", "#ffe93d"], muscle: ["#ffb3a4", "#ff8d7a", "#c01f26", "#fff1e8"], none: ["#efe7d6", "#ddd2bb", "#a89a7d", "#ffffff"],
   };
-  const glyphOf = id => rules.BASE_ELEMENTS[id]?.glyph ?? "";
+  const inkVars = ([sky, ray, dot, pop]) => `--sky:${sky};--ray:${ray};--dot:${dot};--pop:${pop}`;
+  const coverVars = element => { const effect = rules.EFFECTS[element]; return effect ? inkVars([effect.color, effect.light, effect.dark, "#fff"]) : inkVars(["#ff5a4a", "#e3262e", "#8f1410", "#fff"]); };
 
-  // ── 封面圖：第一次要用才載入、才拍；英雄變了就重拍，舊圖先撐著 ──
-  const shots = new Map();
-  let look = null, lookKey = "", artModule = null, working = false;
-  const queue = new Set();
+  // ── 封面圖：第一次要用才拍；英雄變了就重拍，舊圖先撐著 ──
+  const shots = new Map(), queue = new Set();
+  let look = null, lookKey = "", artModule = null, working = false, dressed = false;
+  const layers = shot => `<img class="cv-back" src="${shot.back}" alt="" draggable="false"><img class="cv-hero" src="${shot.hero}" alt="" draggable="false">`;
   function paint(element) {
     const shot = shots.get(element);
-    if (!shot) return;
-    document.querySelectorAll(`.cover-art[data-cover="${element}"]`).forEach(box => {
-      if (box.dataset.shot === shot.key) return;
-      box.dataset.shot = shot.key;
-      box.innerHTML = layers(shot);
-    });
+    if (shot) document.querySelectorAll(`.cover-art[data-cover="${element}"]`).forEach(box => { if (box.dataset.shot !== shot.key) { box.dataset.shot = shot.key; box.innerHTML = layers(shot); } });
   }
-  const layers = shot => `<img class="cv-back" src="${shot.back}" alt="" draggable="false"><img class="cv-hero" src="${shot.hero}" alt="" draggable="false">`;
   async function work() {
     if (working) return;
     working = true;
@@ -41,74 +34,55 @@
         paint(element);
         await new Promise(done => setTimeout(done, 30));
       }
-    } catch (error) {
-      console.warn("封面畫不出來，改用平面底圖", error);
-      queue.clear();
-    } finally { working = false; }
+    } catch (error) { console.warn("封面畫不出來，改用平面底圖", error); queue.clear(); } finally { working = false; }
   }
   function want(element) {
-    if (!look) look = rules.getHeroAppearance(rules.createFreshParts());
+    look ??= rules.getHeroAppearance(rules.createFreshParts());
     if (shots.get(element)?.key === lookKey) return;
     queue.add(element);
     void work();
   }
-  let dressed = false;
   function dress(read, refresh) {
     if (dressed && !refresh) return;
     dressed = true;
     const appearance = read(), key = JSON.stringify(appearance);
     if (key === lookKey) return;
-    look = appearance;
-    lookKey = key;
+    look = appearance; lookKey = key;
     for (const element of shots.keys()) if (document.querySelector(`.cover-art[data-cover="${element}"]`)) want(element);
   }
-  function coverArt(element) {
-    want(element);
-    const shot = shots.get(element);
-    return `<span class="cover-art" data-cover="${element}" ${shot ? `data-ready` : ""}>${shot ? layers(shot) : ""}</span><span class="cv-foil"></span>`;
-  }
+  const coverArt = element => { want(element); const shot = shots.get(element); return `<span class="cover-art" data-cover="${element}">${shot ? layers(shot) : ""}</span><span class="cv-foil"></span>`; };
 
-  const inkVars = ([sky, ray, dot, pop]) => `--sky:${sky};--ray:${ray};--dot:${dot};--pop:${pop}`;
-  function coverVars(element) {
-    const { color, light, dark } = rules.EFFECTS[element];
-    return inkVars([color, light, dark, "#fff"]);
-  }
-  function backdrop(card) {
-    if (card.cover) return `<span class="card-fx is-cover" style="${coverVars(card.cover)}">${coverArt(card.cover)}</span>`;
-    const elements = Object.keys(card.effect?.elements ?? {});
-    return `<span class="card-fx" style="${inkVars(INKS[elements[0]] ?? INKS[card.group] ?? INKS.恢復)}"><i class="fx-rays"></i><i class="fx-dots"></i><i class="fx-pop"></i></span>`
-      + (elements.length ? `<span class="fx-elements">${elements.map(id => `<b style="--sky:${rules.EFFECTS[id].color};--dot:${rules.EFFECTS[id].dark}">${glyphOf(id)}</b>`).join("")}</span>` : "");
-  }
-  const poster = card => `<div class="cover-poster rarity-cover" style="${coverVars(card.cover)}">${coverArt(card.cover)}<small>英雄製造所</small><strong>${card.name}</strong></div>`;
+  // 牌上的字：數字比原本高＝綠、低＝紅；強化會變的數字加底線；流派關鍵字上色
+  const WORDS = { 燃燒: "fire", 引爆: "fire", 冰凍: "water", 結凍: "water", 凍住: "water", 落雷: "electric", 連擊: "electric", 多抽: "air", 力量: "muscle" };
+  const wordy = text => text.replace(/燃燒|引爆|冰凍|結凍|凍住|落雷|連擊|多抽|力量/g, word => `<em class="w-${WORDS[word]}">${word}</em>`);
+  const textOf = (id, b = null) => engine.describe(id, b).map(part => part.t ? wordy(part.t) : `<b class="${part.n > part.base ? "up" : part.n < part.base ? "down" : ""} ${part.up ? "plus" : ""}">${part.n}</b>`).join("")
+    .split(/(?<=[，；：])/).map(clause => `<span class="cl">${clause}</span>`).join("");          // 換行只在標點後面，不會把「燃燒」切成兩半
 
-  // ── 出牌 ──
-  const WORDS = { 餐點: "嗑！", 訓練: "喝！", 裝置: "鏘！", 恢復: "呼～", 封面: "轟！" };
-  function burst(parent, x, y, card) {
-    const element = card.cover ?? Object.keys(card.effect?.elements ?? {})[0], big = rules.rarityOf(card) === "rare" || card.cover;
-    const node = document.createElement("span");
-    node.className = `fx-burst ${big ? "big" : ""}`;
-    node.style.cssText = `left:${x}px;top:${y}px;${card.cover ? coverVars(card.cover) : inkVars(INKS[element] ?? INKS[card.group] ?? INKS.恢復)}`;
-    node.innerHTML = `<i></i><i></i><b>${WORDS[card.group] ?? "啪！"}</b>`;
-    parent.append(node);
-    setTimeout(() => node.remove(), big ? 900 : 640);
+  function face(id, { b = null, live = "" } = {}) {
+    const info = engine.card(id), school = info.school && engine.SCHOOLS[info.school];
+    const chips = (info.recipe ? [...new Set(info.recipe)] : info.school ? [info.school] : []).map(key => `<i style="--c:${engine.SCHOOLS[key].color}">${engine.SCHOOLS[key].glyph}</i>`).join("");
+    const back = info.cover ? `<span class="card-fx is-cover" style="${coverVars(info.cover)}">${coverArt(info.cover)}</span>`
+      : `<span class="card-fx" style="${inkVars(INKS[school ? info.school : "none"])}"><i class="fx-rays"></i><i class="fx-dots"></i><i class="fx-pop"></i></span>`;
+    return `${back}<span class="hc-cost">${info.locked ? "—" : info.cost}</span><span class="hc-chips">${chips}</span>
+      ${info.cover || info.locked ? '<span class="hc-pic"></span>' : `<img class="hc-pic" src="assets/cards/cut/${info.art ?? info.base}.webp" alt="" draggable="false">`}
+      <strong class="hc-name">${info.name}</strong><span class="hc-text">${textOf(id, b)}</span>${live ? `<span class="hc-live">${live}</span>` : ""}`;
   }
-  function cutIn(parent, card) {
+  const classOf = id => { const info = engine.card(id); return `hc type-${info.type} rarity-${info.rarity} ${info.plus ? "plus" : ""}`; };
+  const poster = info => `<div class="cover-poster rarity-cover" style="${coverVars(info.cover)}">${coverArt(info.cover)}<small>英雄製造所</small><strong>${info.name}</strong></div>`;
+  function cutIn(parent, info) {
     const node = document.createElement("div");
     node.className = "cover-cutin";
-    node.style.cssText = coverVars(card.cover);
-    node.innerHTML = `<div>${coverArt(card.cover)}</div><strong>${card.name}</strong>`;
+    node.style.cssText = coverVars(info.cover);
+    node.innerHTML = `<div>${coverArt(info.cover)}</div><strong>${info.name}</strong>`;
     parent.append(node);
-    setTimeout(() => node.remove(), 1250);
+    setTimeout(() => node.remove(), 1150);
   }
-
-  // 游標在封面上移動：人物、背景、亮膜各走各的，看起來有厚度
   document.addEventListener("pointermove", event => {
-    const card = event.target.closest?.(".rarity-cover");
-    if (!card) return;
-    const box = card.getBoundingClientRect();
-    card.style.setProperty("--mx", ((event.clientX - box.left) / box.width - .5).toFixed(3));
-    card.style.setProperty("--my", ((event.clientY - box.top) / box.height - .5).toFixed(3));
+    const node = event.target.closest?.(".rarity-cover");
+    if (!node) return;
+    const box = node.getBoundingClientRect();
+    node.style.setProperty("--mx", ((event.clientX - box.left) / box.width - .5).toFixed(3));
+    node.style.setProperty("--my", ((event.clientY - box.top) / box.height - .5).toFixed(3));
   }, { passive: true });
-
-  globalThis.HeroMakerCardFx = { backdrop, poster, burst, cutIn, dress };
+  globalThis.HeroMakerCardFx = { face, classOf, textOf, wordy, poster, cutIn, dress };
 })();
