@@ -1,0 +1,71 @@
+/* 2026-12-23 卡片改版：深色卡面＋特效動畫打底，道具變成貼紙站在前面。
+   牌種的三色規則不變：外框與牌名橫幅＝牌種。這個檔要排在所有樣式的最後面。 */
+.card-fx { position: absolute; inset: 0; z-index: 0; overflow: hidden; background: #0d0f1a; pointer-events: none; }
+.card-fx i {
+  position: absolute; left: 50%; top: var(--fx-top, 38%); width: var(--fx-size, 13.4cqw); aspect-ratio: 1; translate: -50% -50%; padding: 0 !important;
+  background-size: 500% 400%; background-repeat: no-repeat;
+  animation: fx-col calc(var(--fx-loop, 1700ms) / 4) steps(5) var(--fx-at, 0ms) infinite, fx-row var(--fx-loop, 1700ms) steps(4) var(--fx-at, 0ms) infinite;
+}
+@keyframes fx-col { from { background-position-x: 0%; } to { background-position-x: 125%; } }
+@keyframes fx-row { from { background-position-y: 0%; } to { background-position-y: 133.3333%; } }
+
+/* ── 手牌 ── */
+.game-frame .hand .menu-card { background: #0d0f1a !important; border: .28cqw solid var(--tone) !important; border-top-width: .6cqw !important; }
+.game-frame .hand .menu-card > :not(.card-fx) { z-index: 2; }
+.game-frame .hand .menu-card .kc-art, .game-frame .hand .menu-card.tone-white .kc-art { height: 54%; background: none !important; border: 0; overflow: visible; isolation: auto; z-index: 1; }
+.game-frame .hand .menu-card .kc-art::before, .game-frame .hand .menu-card .kc-rays { display: none; }
+.game-frame .hand .menu-card .kc-art .kc-pic,
+.game-frame .hand .menu-card.tone-white .kc-art .kc-pic {
+  inset: auto auto -.3cqw 53%; width: 5.9cqw; height: 5.9cqw; translate: -50% 0; object-fit: contain; object-position: 50% 100%;
+  mix-blend-mode: normal; filter: drop-shadow(.14cqw .2cqw 0 rgba(0, 0, 0, .55));
+}
+.game-frame .hand .menu-card .kc-title { position: relative; margin-top: -.55cqw; margin-bottom: 0; }
+.game-frame .hand .menu-card .kc-plan { position: relative; flex: 1; align-content: center; background: rgba(13, 12, 18, .82); }
+.game-frame .hand .menu-card .kc-plan b { color: #fff; }
+.game-frame .hand .menu-card .kc-plan b.up { color: #86c5ff; }
+.game-frame .hand .menu-card .kc-plan b.down { color: #ff8a7d; }
+.game-frame .hand .menu-card .kc-plan span { color: #e9e2d2; }
+.game-frame .hand .menu-card.wipes .kc-plan span { color: #ff8a7d; }
+.game-frame .hand .menu-card.locked .card-fx { filter: brightness(.45) saturate(.6); }
+.game-frame .hand .menu-card.locked .card-fx i { animation-play-state: paused; }
+.game-frame .hand .menu-card.locked .kc-plan { filter: brightness(.72) saturate(.8); }
+
+/* ── 獎勵、福利社、牌組清單 ── */
+.run-card, .run-card.rarity-rare { background: #0d0f1a; border-color: var(--tone, var(--hero-red)); outline: .2cqw solid var(--ink); color: #fff; }
+.run-card > :not(.card-fx) { position: relative; z-index: 2; }
+.run-card .card-fx { --fx-size: max(100%, 15cqw); --fx-top: 34%; }
+.run-card .rc-art { background: none; border: 0; overflow: visible; }
+.run-card .rc-art img { object-fit: contain; object-position: 50% 100%; padding-top: .5cqw; box-sizing: border-box; filter: drop-shadow(.16cqw .22cqw 0 rgba(0, 0, 0, .55)); }
+.run-card strong { margin: .1cqw 0 .15cqw; padding: .25cqw .6cqw; background: var(--tone, var(--hero-red)); color: var(--tone-ink, #fff); border-block: .16cqw solid var(--ink); }
+.run-card > b { color: #fff; text-shadow: 0 0 .5cqw #0d0f1a, 0 0 .2cqw #0d0f1a; }
+.run-card > i { color: #9fd0ff; text-shadow: 0 0 .5cqw #0d0f1a, 0 0 .2cqw #0d0f1a; }
+.run-card::before { content: ""; position: absolute; inset: auto 0 0; height: 50%; z-index: 1; background: linear-gradient(transparent, rgba(13, 12, 18, .86) 30%); pointer-events: none; }
+.run-card > .rc-cost, .run-card > .rc-ult, .run-card > .rc-price { position: absolute; z-index: 3; }
+.run-card .rc-cost { color: var(--ink); }
+.run-card.plus { outline: .24cqw solid var(--pow-yellow); outline-offset: 0; }
+.run-card.plus strong { color: var(--tone-ink, #fff); }
+.run-card.sold-slot { background: transparent; outline: 0; border-color: var(--ink); color: #8a8290; }
+.run-card.sold-slot::before { display: none; }
+/* 牌組一次攤開幾十張：先停格，滑過或點到的那張才動 */
+.deck-sheet .run-card .card-fx i { animation-play-state: paused; animation-delay: -600ms; }
+.deck-sheet .run-card:is(:hover, :focus-visible) .card-fx i { animation-play-state: running; }
+
+/* ── 出牌命中：同一個特效裝在漫畫爆炸框裡 ── */
+.fx-burst {
+  position: absolute; z-index: 891; width: 17cqw; aspect-ratio: 1; translate: -50% -50%; pointer-events: none; background: #0d0f1a;
+  clip-path: polygon(50% 0, 58% 14%, 74% 4%, 75% 20%, 94% 18%, 87% 34%, 100% 46%, 87% 56%, 97% 73%, 79% 74%, 80% 93%, 64% 84%, 54% 100%, 44% 85%, 28% 96%, 26% 79%, 6% 82%, 14% 65%, 0 54%, 13% 43%, 3% 26%, 21% 26%, 22% 7%, 38% 15%);
+  animation: fx-burst .74s cubic-bezier(.2, .8, .3, 1) both;
+}
+.fx-burst.big { width: 25cqw; animation-duration: .98s; }
+.fx-burst b {
+  position: absolute; inset: 4%; background-size: 500% 400%; background-repeat: no-repeat;
+  animation: fx-col .175s steps(5) infinite, fx-row .7s steps(4) both;
+}
+.fx-burst.big b { animation-duration: .235s, .94s; }
+@keyframes fx-burst { 0% { scale: .15; opacity: 1; } 22% { scale: 1.08; } 78% { scale: 1; opacity: 1; } 100% { scale: 1.12; opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .card-fx i { animation: none; background-position: 75% 33.3333%; }
+  .fx-burst b { animation: none; background-position: 75% 33.3333%; }
+  .fx-burst { animation: none; }
+}

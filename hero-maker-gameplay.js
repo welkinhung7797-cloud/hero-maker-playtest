@@ -79,6 +79,7 @@
   let battlePreview = null;
   let previewModule = null;
   const meta = globalThis.HeroMakerMeta ?? null;
+  const cardFx = globalThis.HeroMakerCardFx ?? null;
 
   const state = {
     phase: "map",
@@ -259,6 +260,7 @@
     burst.style.top = `${y}px`;
     frame.append(burst);
     setTimeout(() => burst.remove(), 520);
+    cardFx?.burst(frame, x, y, rules.baseId(card.id), card.group, rules.rarityOf(card) === "rare");
     const shown = state.studyDay ? [{ text: `頭腦 +${rules.studyEffect(card.effect).brain}` }] : card.tags;
     shown.forEach((tag, index) => floatText(x, y, tag.text, tag.kind, index));
   }
@@ -796,6 +798,7 @@
     }
   }
 
+  const toneClass = button => [...button.classList].find(name => name.startsWith("tone-")) ?? "";   // 分身要跟本尊同色
   async function animateCardFlight(card, cardButton, partElement) {
     if (!cardButton || !partElement) return;
     const from = cardButton.getBoundingClientRect();
@@ -809,7 +812,7 @@
     const flyer = cardButton.cloneNode(true);
     flyer.removeAttribute("data-card-id");
     flyer.disabled = false;
-    flyer.className = "menu-card card-drag-ghost flying";
+    flyer.className = `menu-card ${toneClass(cardButton)} card-drag-ghost flying`;
     flyer.style.width = `${cardButton.offsetWidth}px`;
     flyer.style.height = `${cardButton.offsetHeight}px`;
     flyer.style.left = `${start.x - origin.x}px`;
@@ -1219,10 +1222,11 @@
           aria-disabled="${Boolean(lockReason || state.busy || state.turnState !== "player" || state.trainingResolved)}"
           aria-label="${card.name}，消耗 ${card.cost} 能量"
         >
+          ${cardFx ? cardFx.backdrop(rules.baseId(card.id), card.group) : ""}
           <span class="kc-art" aria-hidden="true">
             <i class="kc-rays"></i>
             <b class="kc-glyph">${getCardArtGlyph(card)}</b>
-            ${card.status ? "" : `<img class="kc-pic" src="assets/cards/${rules.baseId(card.id)}.webp" alt="" loading="eager" draggable="false" onerror="this.remove()">`}
+            ${card.status ? "" : `<img class="kc-pic" src="assets/cards/cut/${rules.baseId(card.id)}.webp" alt="" loading="eager" draggable="false" onerror="this.remove()">`}
             <em class="kc-group">${card.group}</em>
           </span>
           <span class="kc-cost" aria-hidden="true">${card.cost}</span>
@@ -1313,7 +1317,7 @@
       const box = button.getBoundingClientRect();
       const ghost = button.cloneNode(true);
       ghost.removeAttribute("data-card-id");
-      ghost.className = "menu-card card-drag-ghost";
+      ghost.className = `menu-card ${toneClass(button)} card-drag-ghost`;
       ghost.style.width = `${button.offsetWidth}px`;
       ghost.style.height = `${button.offsetHeight}px`;
       refs.hand.append(ghost);
@@ -2230,8 +2234,9 @@
     const where = card.status ? "這場打完就消失" : `${card.targets.length === ALL_PARTS.length ? "任意部位" : targetLabel(card.targets)}`;
     const more = `${card.group}${card.recipeRole ? `・${card.recipeRole}` : ""}｜${where}`;
     return `<button type="button" class="run-card tone-${kit.tone || "red"} rarity-${rarity} ${card.plus ? "plus" : ""}" data-act="${act}" data-id="${id}" data-index="${index}" title="${more}" ${disabled ? "disabled" : ""}>
+      ${cardFx ? cardFx.backdrop(rules.baseId(id), card.group) : ""}
       <span class="rc-cost">${card.cost}</span>
-      <span class="rc-art">${card.status ? "" : `<img src="assets/cards/${rules.baseId(id)}.webp" alt="" draggable="false" onerror="this.remove()">`}</span>
+      <span class="rc-art">${card.status ? "" : `<img src="assets/cards/cut/${rules.baseId(id)}.webp" alt="" draggable="false" onerror="this.remove()">`}</span>
       ${rarity === "rare" ? '<em class="rc-ult">大招</em>' : ""}
       <strong>${card.name}</strong>
       <b>${card.status ? "打不出去" : `課表 +${progress}`}</b>
