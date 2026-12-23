@@ -3,7 +3,8 @@ import { GLTFLoader } from "./assets/vendor/three-r160/GLTFLoader.js";
 import { clone as cloneSkinned } from "./assets/vendor/three-r160/SkeletonUtils.js";
 import { makeHead, drawFace, toon, toonRamp, piece, GEO, INK, INK_FINE, HERO_PALETTE } from "./hero-maker-hero-cel.mjs";
 import { createCartoonFire, ELEMENT_FORMS } from "./hero-maker-cartoon-fire.mjs";
-import { shapeOf, clipFor, drawFormFace, createGear, FORM_SUIT } from "./hero-maker-forms.mjs";
+import { shapeOf, clipFor, createGear, FORM_SUIT } from "./hero-maker-forms.mjs";
+import { preloadFigures, createFigure } from "./hero-maker-figure.mjs";
 
 const clamp = THREE.MathUtils.clamp;
 const MODEL = "./assets/models/quaternius/Superhero_Male_FullBody.gltf";
@@ -43,7 +44,7 @@ let library = null;
 export async function preloadRig() {
   if (library) return library;
   const loader = new GLTFLoader();
-  const [model, female, motion] = await Promise.all([loader.loadAsync(MODEL), loader.loadAsync(MODEL_FEMALE), loader.loadAsync(CLIPS)]);
+  const [model, female, motion] = await Promise.all([loader.loadAsync(MODEL), loader.loadAsync(MODEL_FEMALE), loader.loadAsync(CLIPS), preloadFigures()]);
   const clips = new Map(motion.animations.map(clip => {
     const finger = /^(index|middle|ring|pinky|thumb)_/;
     const tracks = clip.tracks.filter(track => (track.name.endsWith(".quaternion") && !finger.test(track.name)) || track.name === "pelvis.position");
@@ -488,7 +489,9 @@ function createRigBody(options, bodyKey) {
     mesh.scale.set(radius, length, radius);
   };
 
-  const gear = createGear({ powerRoot, head, at: name => powerRoot.worldToLocal(bones[name].getWorldPosition(new THREE.Vector3())), turnOf });
+  const figureHead = new THREE.Group();
+  const gear = createGear({ powerRoot, head: figureHead, at: name => powerRoot.worldToLocal(bones[name].getWorldPosition(new THREE.Vector3())), turnOf });
+  let figure = null;                                              // 變身後的 Q 版公仔，第一次變身才組
   const bounds = new THREE.Box3();
   const point = new THREE.Vector3();
   const level = (parts, part, key) => clamp(parts[part]?.[key] ?? 0, 0, 5);
@@ -557,7 +560,8 @@ function createRigBody(options, bodyKey) {
     const build = villain ? {} : physique.build ?? {};
     const feature = villain ? null : physique.face ?? null;
     const bodyScale = (raging ? 1.3 : shrunk ? 0.58 : 1) * (build.height ?? 1);
-    const shape = heroForm ? shapeOf(heroForm, stage, physique.grow) : null, whole = shape ? shape.height : bodyScale;
+    const shape = heroForm ? shapeOf(heroForm, stage, physique.grow, base.body) : null, whole = shape ? shape.size ?? shape.height : bodyScale, toy = Boolean(shape);
+    model.visible = !toy;
     model.scale.setScalar(baseScale * whole);
     powerRoot.scale.setScalar(shrunk ? 0.58 : 1);
     model.position.y = powers.has("hover") ? 0.26 + Math.sin(time * 2.2) * 0.05 : 0;
@@ -587,7 +591,17 @@ function createRigBody(options, bodyKey) {
         if (flying) { bends[`thigh_${side}`] = about(1, 0, 0, side === "l" ? 0.12 : -0.3); bends[`calf_${side}`] = about(1, 0, 0, side === "l" ? 0.25 : 0.55); bends[`foot_${side}`] = about(1, 0, 0, 0.5); }
       }
       root.updateWorldMatrix(true, false); model.updateWorldMatrix(false, true);
+      if (toy) {
+        const lean = size(1, shape.tall, 1);
+        Object.assign(sizes, { spine_01: lean, spine_02: lean, spine_03: lean, neck_01: size(1), Head: size(1) });
+        for (const side of ["l", "r"]) Object.assign(sizes, { [`clavicle_${side}`]: size((1.55 + .35 * shape.chest) * shape.wide), [`upperarm_${side}`]: size(1, 1.03 * shape.armL, 1), [`lowerarm_${side}`]: size(1, 1.05 * shape.armL, 1), [`hand_${side}`]: size(1), [`thigh_${side}`]: size(1, shape.legL, 1), [`calf_${side}`]: size(1, shape.legL, 1), [`foot_${side}`]: size(1) });
+      }
       sculpt(sizes, bends);
+      if (toy) {                                                    // 短腿配長腿的動作：每一格都把腳放回地上
+        root.updateWorldMatrix(true, true);
+        const low = (name, radius) => root.worldToLocal(bones[name].getWorldPosition(new THREE.Vector3())).y - radius * whole, soles = Math.min(low("foot_l", 0.135 * shape.foot), low("foot_r", 0.135 * shape.foot));
+        model.position.y += (flying && pose !== "ko" ? 0.2 + 0.05 * Math.sin(time * 2.2) : 0) - (pose === "ko" ? Math.min(soles, low("pelvis", 0.17), low("Head", 0.34), low("neck_01", 0.2)) : soles);
+      }
     } else free();
     if (!shape) for (const side of ["l", "r"]) {
       bones[`upperarm_${side}`].scale.set(armThick, armLength, armThick);
@@ -625,10 +639,9 @@ function createRigBody(options, bodyKey) {
       ...(raging && archetypeId !== "iron_tyrant" ? { maskStyle: "none" } : {}),   // 狂暴化：面罩撐破，露出整張臉
       senseLines: archetypeId === "spider_sense", eyeGlow };
     const faceKey = `${stage ? heroForm + stage : ""}|${look.mouth}|${look.brow}|${look.open}|${blink}|${tier}|${look.style}|${speciesId}|${look.body}|${raging}|${costumeKey}|${archetypeId}|${eyeGlow}|${lookIndex}|${feature ? JSON.stringify(feature) : ""}`;
-    if (faceKey !== lastFace) {
+    if (faceKey !== lastFace && !toy) {
       lastFace = faceKey;
       drawFace(face.ctx, { ...look, blink }, facePal, tier);
-      if (stage) drawFormFace(face.ctx, heroForm, stage, look.mouth, blink);
       face.texture.needsUpdate = true;
     }
     for (const [id, kit] of Object.entries(beastKits)) {
@@ -1083,10 +1096,13 @@ function createRigBody(options, bodyKey) {
       }
     }
 
-    gear.update({ beam: options2.beam, form: heroForm, stage, shape, time, pose, mood: look.mouth, blink, scale: whole, sides: !stage ? [] : sides.map(item => ({ ...item, shoulder: at(`upperarm_${item.side}`), tip: new THREE.Vector3(0, 1, 0).applyQuaternion(turns[`hand_${item.side}`]).lerp(item.along, 0.6).normalize() })) });
+    const limbs = !stage && !toy ? [] : sides.map(item => ({ ...item, shoulder: at(`upperarm_${item.side}`), tip: new THREE.Vector3(0, 1, 0).applyQuaternion(turns[`hand_${item.side}`]).lerp(item.along, 0.6).normalize() }));
+    if (toy) { figure ??= createFigure(powerRoot, powerRoot.add(figureHead) && figureHead); figure.update({ id: stage ? heroForm + stage : "kid", shape, size: whole, at, turnOf, sides: limbs, time, mood: look.mouth, blink, firing: attacking, look: { key: `${hairColor}${skinTone}${irisColor}${speciesId}`, hair: hairColor, skin: skinTone, iris: irisColor, species: speciesId }, bare: heroForm === "mech" && stage === 2 ? 0 : -1 }); }
+    else figure?.hide();
+    gear.update({ beam: options2.beam, form: heroForm, stage, shape, time, pose, mood: look.mouth, blink, scale: whole, sides: limbs });
     bounds.makeEmpty();
     for (const name of ["Head", "hand_l", "hand_r", "foot_l", "foot_r", "pelvis"]) bounds.expandByPoint(bones[name].getWorldPosition(point));
-    bounds.expandByObject(head);
+    if (toy) figure.bounds(bounds); else bounds.expandByObject(head);
     if (butt.visible) bounds.expandByObject(butt);
     if (stage) gear.bounds(bounds);
     bounds.expandByScalar(0.12 * Math.max(fist, foot));

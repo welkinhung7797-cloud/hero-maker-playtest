@@ -320,7 +320,7 @@
   // 戰甲站在原地開砲，其他人衝過去打
   const strike = hold => run.dream === "mech" && run.stage >= 2 ? arena?.cast("hero", "cross") : arena?.flurry("hero", hold);
   const HIT = {
-    slash: ["punch", n => { fx.slash(n); if (n > 9) fx.punch(n); }], beam: ["zap", n => fx.beam(n)],
+    slash: ["punch", n => { fx.slash(n); if (n > 9) fx.punch(n); }], beam: ["zap", n => fx.beam(n, run.dream === "mech" && run.stage >= 2 && arena?.ready() ? () => arena.palmPoint("hero") : null)],
     punch: ["punch", (n) => fx.punch(n)], electric: ["zap", n => fx.bolt(n)], fire: ["heavy", n => fx.burst(n)], burst: ["heavy", n => fx.burst(n)], burn: ["fire", n => fx.fire(n)],
     wind: ["zap", n => { fx.wind(n); fx.punch(n); }], rock: ["punch", n => fx.rock(n)], ice: ["ice", n => { fx.ice(n); fx.punch(n); }], steam: ["heavy", n => fx.steam(n)],
   };

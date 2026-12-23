@@ -35,11 +35,11 @@ const SHOTS = {
   punch:  { pose: "cross", t: .3, turn: [0, .1, -.06], cam: [.42, .95, 2.05], look: [-.02, 1.42, 0], fov: 58 },
   strike: { pose: "raise", t: .24, turn: [0, -.1, .1], cam: [-.4, .85, 2.05], look: [.0, 1.42, 0], fov: 58 },
   slam:   { pose: "reach", t: .6, turn: [0, .1, .1], cam: [.3, .8, 2.15], look: [-.02, 1.28, 0], fov: 58 },
-  claw:   { pose: "victory", t: 1.6, turn: [0, .15, 0], cam: [.3, 1.5, 3.5], look: [0, 1.45, 0], fov: 50 },
-  gear:   { pose: "victory", t: 1.2, turn: [0, .15, 0], cam: [.3, 1.1, 2.9], look: [0, 1.3, 0], fov: 50 },
-  wild:   { pose: "victory", t: .8, turn: [0, .2, 0], cam: [.2, .9, 3.5], look: [0, 1.45, 0], fov: 52 },
-  palm:   { pose: "cross", t: .3, turn: [0, .25, 0], cam: [.5, 1.2, 3.4], look: [0, 1.6, 0], fov: 50 },
-  mech:   { pose: "idle", t: 0, turn: [0, .3, 0], cam: [.2, .7, 3.7], look: [0, 1.62, 0], fov: 52 },
+  claw:   { pose: "victory", t: 1.6, turn: [0, .15, 0], cam: [.3, 1.25, 2.75], look: [0, 1.5, 0], fov: 48 },
+  gear:   { pose: "victory", t: 1.2, turn: [0, .15, 0], cam: [.3, 1.1, 2.75], look: [0, 1.4, 0], fov: 48 },
+  wild:   { pose: "victory", t: .8, turn: [0, .2, 0], cam: [.2, 1, 3.05], look: [0, 1.6, 0], fov: 48 },
+  palm:   { pose: "cross", t: .3, turn: [0, .25, 0], cam: [.5, 1.2, 2.75], look: [.12, 1.5, 0], fov: 48 },
+  mech:   { pose: "idle", t: 0, turn: [0, .3, 0], cam: [.2, .95, 3.1], look: [0, 1.85, 0], fov: 50 },
   leap:   { pose: "victory", t: 2, turn: [.1, .25, .2], cam: [.25, .6, 2.15], look: [-.12, 1.36, 0], fov: 58 },
 };
 // 背後那排屬性：x、y、z、外傾、大小
@@ -193,7 +193,9 @@ export function renderBust(appearance, palette = null, mood = "", extras = []) {
   for (let i = 0, count = Math.round(t * 60); i < count; i += 1) actor.update(appearance, kit.clock + 1 + i / 60, 1 / 60, pose);
   actor.root.updateWorldMatrix(true, true);
   const head = actor.bones.Head.getWorldPosition(new THREE.Vector3());
-  camera.position.set(head.x + .1, head.y + .02, 3); camera.lookAt(head.x, head.y - .1, 0); camera.updateMatrixWorld();
+  const toy = palette === null && appearance.physique?.form;             // 公仔頭大：站遠一點，頭髮和耳朵才不會切到
+  if (toy) { camera.position.set(.1, head.y + .3, 5.4); camera.lookAt(0, head.y + .12, 0); }
+  else { camera.position.set(head.x + .1, head.y + .02, 3); camera.lookAt(head.x, head.y - .1, 0); } camera.updateMatrixWorld();
   const [figure, ctx] = canvas();
   renderer.render(front, camera);
   if (actor !== hero) { front.remove(actor.root); front.add(hero.root); }

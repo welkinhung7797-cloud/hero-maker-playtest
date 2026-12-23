@@ -1,0 +1,43 @@
+/* ── 卡片插圖（2026-12-06）：蓋在色塊圖區上；圖讀不到時 <img> 會自己拿掉，露出原本的色塊加大字 ── */
+.kc-art { overflow: hidden; }
+.kc-pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 45%; display: block; pointer-events: none; }
+.game-frame .kc-art:has(.kc-pic) .kc-glyph { right: 3% !important; top: 5% !important; font-size: 2cqw !important; -webkit-text-stroke-width: .2cqw !important;
+  text-shadow: .14cqw .16cqw 0 #10131d !important; }
+.game-frame .kc-art:has(.kc-pic) .kc-rays, .game-frame .kc-art:has(.kc-pic)::before { display: none; }
+.kc-art:has(.kc-pic) .kc-group { z-index: 1; }
+.kc-art:has(.kc-pic) .kc-glyph { z-index: 1; }
+
+/* ── 挑戰擂台與能力圖鑑（2026-12-06）── */
+.duel-screen, .codex-screen { background: #1d3f9c; display: grid; gap: 1cqw; padding: 2cqw 2.6cqw; color: #10131d; }
+.duel-screen { grid-template: auto 1fr / 1fr 1.1fr 1fr; }
+.codex-screen { grid-template: auto 1fr / 1fr; }
+.duel-screen header, .codex-screen header { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 1.6cqw; color: #fff; }
+.duel-screen h2, .codex-screen h2 { margin: 0; font-size: 3cqw; color: #ffd33d; -webkit-text-stroke: .16cqw #10131d; paint-order: stroke fill; }
+.duel-screen header p, .codex-screen header p { margin: 0; flex: 1; font-size: max(12px, 1cqw); }
+.duel-screen button, .codex-screen header button { border: .2cqw solid #10131d; background: #fff8e8; color: #10131d; font-weight: 900; cursor: pointer;
+  padding: .5cqw 1.2cqw; font-size: max(13px, 1.1cqw); box-shadow: .22cqw .26cqw 0 #10131d; }
+.duel-screen button:disabled { opacity: .45; cursor: default; }
+.duel-screen button.primary { background: #ffd33d; font-size: max(18px, 1.8cqw); padding: .7cqw 2.4cqw; }
+.duel-side { display: flex; flex-direction: column; gap: .6cqw; min-height: 0; }
+.duel-side h3 { margin: 0; font-size: max(15px, 1.5cqw); color: #fff; }
+.duel-side select { font: inherit; font-size: max(12px, 1cqw); padding: .35cqw .5cqw; border: .2cqw solid #10131d; background: #fff8e8; }
+.duel-stage { position: relative; flex: 1; min-height: 12cqw; border: .3cqw solid #10131d; overflow: hidden; background: #ffc928; }
+.duel-stage p { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: .45cqw .7cqw; background: #10131d; color: #fff; font-size: max(11px, .85cqw); }
+.duel-code { display: flex; flex-direction: column; gap: .25cqw; font-size: max(11px, .9cqw); color: #fff; }
+.duel-code textarea { font: max(10px, .75cqw) / 1.3 ui-monospace, Consolas, monospace; resize: none; padding: .4cqw; border: .2cqw solid #10131d;
+  background: #fff8e8; color: #10131d; word-break: break-all; user-select: text; }
+.graduate-card .duel-code { color: #10131d; margin-top: .8cqw; }
+.graduate-card #graduateCodex { margin: .4cqw 0 0; font-weight: 900; color: #c81e2b; }
+.duel-mid { display: flex; flex-direction: column; align-items: center; gap: .8cqw; min-height: 0; }
+.duel-mid #duelResult { margin: 0; min-height: 1.6em; font-size: max(14px, 1.3cqw); font-weight: 900; color: #ffd33d; text-align: center; }
+.duel-mid ol { flex: 1; width: 100%; margin: 0; padding: .6cqw; list-style: none; overflow-y: auto; background: #fff8e8; border: .3cqw solid #10131d;
+  display: flex; flex-direction: column; gap: .35cqw; font-size: max(11px, .92cqw); }
+.duel-mid li { padding: .3cqw .6cqw; border-left: .5cqw solid #ef3f3d; background: #fff; }
+.duel-mid li.rival { border-left: 0; border-right: .5cqw solid #1d3f9c; text-align: right; }
+.codex-body { overflow-y: auto; padding-right: .6cqw; }
+.codex-body h3 { margin: .8cqw 0 .5cqw; font-size: max(15px, 1.4cqw); color: #ffd33d; }
+.codex-body ul { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(6, 1fr); gap: .6cqw; }
+.codex-body li { display: flex; flex-direction: column; gap: .25cqw; padding: .6cqw .7cqw; border: .22cqw solid #10131d; background: #fff8e8; min-height: 5.2cqw; }
+.codex-body li b { font-size: max(13px, 1.15cqw); }
+.codex-body li span { font-size: max(10px, .78cqw); line-height: 1.35; }
+.codex-body li.locked { background: #10131d; color: #8089a8; border-color: #000; }

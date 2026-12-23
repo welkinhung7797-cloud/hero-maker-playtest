@@ -350,6 +350,11 @@ export function mountBattleArena(viewport, heroAppearance) {
       const point = head.setY(head.y + (head.y - chest.y) * 2.1).project(camera);
       return { x: (point.x + 1) / 2, y: (1 - point.y) / 2 };
     },
+    // 舉起來的那隻手掌：光砲從這裡射出去
+    palmPoint(who) {
+      const { bones } = unitOf(who).avatar, spots = ["hand_l", "hand_r"].map(name => bones[name].getWorldPosition(new THREE.Vector3())), at = spots[0].y > spots[1].y ? spots[0] : spots[1];
+      const point = at.project(camera); return [(point.x + 1) / 2, (1 - point.y) / 2];
+    },
     // 身體中間和腳底的位置（站在原位時）：打擊從中間炸開，火和冰從腳底長
     bodyPoint(who) {
       const unit = unitOf(who);

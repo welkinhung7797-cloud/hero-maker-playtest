@@ -270,16 +270,10 @@
     if (name !== "title" && titleCycle) { clearInterval(titleCycle); titleCycle = null; }
   }
 
-  const part = (size = 0, length = 0, effectId = "neutral", color = null) => ({ size, length, effectId, color });
+  const NEWBIE = { physique: { form: "none", stage: 0 } };
   const SHOWCASE = [
-    ["第 1 天的見習生", {}],
-    ["狂吃不練 → 肚子包不住", { core: part(1.4), butt: part(1.5), physique: { muscle: 0.05, belly: 1, tier: 0 } }],
-    ["練力量 → 美漫重裝", { arms: part(1.2), core: part(0.8), physique: { muscle: 0.6, belly: 0, tier: 2, route: "comic" } }],
-    ["練速度 → 學院機動", { legs: part(0.4, 1.6), arms: part(0.5, 0.8), physique: { muscle: 0.3, belly: 0, tier: 2, route: "academy" } }],
-    ["只練手 → 巨拳火焰", { arms: part(3.6, 1, "fire", "#ef4a38"), physique: { muscle: 0.5, belly: 0, tier: 2, route: "comic" } }],
-    ["頭槌流 → 巨頭冰河", { head: part(3.4, 0.6, "ice", "#9ce1ff"), physique: { muscle: 0.3, belly: 0.2, tier: 2, route: "academy" } }],
-    ["美漫重裝・極限", { arms: part(2.6, 1), core: part(2.2), legs: part(1, 0.6), physique: { muscle: 1, belly: 0, tier: 3, route: "comic" } }],
-    ["學院機動・極限", { legs: part(1.2, 3.2), arms: part(1.4, 1.6), physique: { muscle: 0.55, belly: 0, tier: 3, route: "academy" } }],
+    ["第一天 → 手上綁叉子", "claw", 1, "victory"], ["練出真的爪子", "claw", 2, "cross"], ["完全變身：狂爪", "claw", 3, "victory"],
+    ["第一天 → 穿紙箱", "mech", 1, "victory"], ["修好一半的戰甲", "mech", 2, "cross"], ["完全變身：天鋼", "mech", 3, "victory"],
   ];
 
   async function showTitle() {
@@ -292,9 +286,9 @@
       view.setActive(!screens.title.hidden);
       let index = 0;
       const next = () => {
-        const [label, look] = SHOWCASE[index % SHOWCASE.length];
-        view.update(look);
-        view.playOnce(index % SHOWCASE.length === 1 ? "eat" : index % SHOWCASE.length ? "raise" : "idle", 1.2);
+        const [label, form, stage, pose] = SHOWCASE[index % SHOWCASE.length];
+        view.update({ physique: { form, stage, base: { ...data.base } } });
+        view.playOnce(pose, 1.2);
         $("#titleForm").textContent = label;
         index += 1;
       };
@@ -315,7 +309,7 @@
     view?.setActive(!screens.hall.hidden);
     const pick = (entry, button) => {
       list.querySelectorAll("button").forEach(item => item.classList.toggle("active", item === button));
-      view?.update(entry.appearance || {});
+      view?.update(entry.appearance || NEWBIE);
       view?.playOnce("victory", 1.2);
       $("#hallCaption").textContent = `${entry.name}｜評分 ${entry.wins} / 10｜評級 ${grade(entry.wins)}`;
     };
@@ -332,13 +326,14 @@
       list.append(item);
       if (index === 0) pick(entry, button);
     });
-    if (!data.hall.length) { view?.update({}); $("#hallCaption").textContent = "還沒有畢業的英雄。打進第二幕的英雄就會登錄在這裡。"; }
+    if (!data.hall.length) { view?.update(NEWBIE); $("#hallCaption").textContent = "還沒有畢業的英雄。打進第二幕的英雄就會登錄在這裡。"; }
   }
 
   const NUM_KEYS = ["size", "length", "elasticity", "power", "speed", "guard", "strain", "fat", "tone", "reps", "gear", "brain"];
   const rulesOf = () => globalThis.HeroMakerRules;
   const round2 = value => Math.round((Number(value) || 0) * 100) / 100;
   const checkOf = body => { let sum = 7; for (let index = 0; index < body.length; index += 1) sum = (sum * 31 + body.charCodeAt(index)) % 1296; return sum.toString(36).padStart(2, "0"); };
+  const GROW_KEYS = ["pow", "spd", "vit", "wit", "cha"];
   function encodeHero(hero) {
     try {
       const rules = rulesOf(), elements = Object.keys(rules.BASE_ELEMENTS);
@@ -348,7 +343,8 @@
           (part.elementOrder || []).map(key => elements.indexOf(key)).filter(index => index >= 0), part.forcedEffect || 0, part.mutation || 0];
       });
       const json = JSON.stringify({ v: 1, n: String(hero.name).slice(0, 60), w: hero.wins | 0, l: hero.losses | 0,
-        b: [hero.base?.body || "male", hero.base?.species || "human"], c: rules.readCostume(hero.costume), p: packed });
+        b: [hero.base?.body || "male", hero.base?.species || "human"], c: rules.readCostume(hero.costume), p: packed,
+        ...(hero.form ? { f: [hero.form.form, hero.form.stage | 0, GROW_KEYS.map(key => hero.form.grow?.[key] | 0)] } : {}) });
       const bytes = new TextEncoder().encode(json);
       let binary = "";
       for (const byte of bytes) binary += String.fromCharCode(byte);
@@ -386,6 +382,7 @@
       const appearance = rules.getHeroAppearance(parts);
       appearance.physique.base = base;
       appearance.physique.costume = rules.readCostume(raw.c) ?? rules.getCostume(parts, base, appearance.physique.route, appearance.physique.powers);
+      if (Array.isArray(raw.f) && ["claw", "mech"].includes(raw.f[0])) Object.assign(appearance.physique, { form: raw.f[0], stage: clamp(number(raw.f[1]) | 0, 0, 3), grow: Object.fromEntries(GROW_KEYS.map((key, at) => [key, number(raw.f[2]?.[at])])) });
       return { name: String(raw.n || "無名英雄").slice(0, 60), wins: number(raw.w) | 0, losses: number(raw.l) | 0, parts, appearance, code };
     } catch {
       return null;
@@ -528,7 +525,7 @@
     $("#duelFight").disabled = !(duelMine && duelRival);
     const view = await viewer(id).catch(() => null);
     view?.setActive(!screens.duel.hidden);
-    view?.update(hero?.appearance || {});
+    view?.update(hero?.appearance || NEWBIE);
     view?.setPose("idle");
   }
   function fillDuelLists() {
@@ -600,7 +597,7 @@
     data.fame += entry.wins;
     data.runs += 1;
     const code = entry.parts ? encodeHero({ name: entry.name, wins: entry.wins, losses: entry.losses, parts: entry.parts,
-      base: entry.appearance?.physique?.base, costume: entry.appearance?.physique?.costume }) : "";
+      base: entry.appearance?.physique?.base, costume: entry.appearance?.physique?.costume, form: ["claw", "mech"].includes(entry.appearance?.physique?.form) ? entry.appearance.physique : null }) : "";
     const found = entry.parts ? discover(entry.parts) : [];
     data.hall.unshift({ name: String(entry.name).slice(0, 60), wins: entry.wins, losses: entry.losses, runNumber: entry.runNumber, appearance: entry.appearance, code });
     data.hall.length = Math.min(data.hall.length, 40);
@@ -629,7 +626,7 @@
     $("#graduateCodex").textContent = entry.found?.length ? `圖鑑新發現：${entry.found.join("、")}。` : "";
     const view = await viewer("graduateHero").catch(() => null);
     view?.setActive(!screens.graduate.hidden);
-    view?.update(entry.appearance || {});
+    view?.update(entry.appearance || NEWBIE);
     view?.setPose("victory");
     return true;
   }
@@ -689,7 +686,7 @@
     sync();
     const view = await viewer("creatorHero").catch(() => null);
     view?.setActive(!screens.creator.hidden);
-    const preview = () => { view?.update({ physique: { muscle: 0.2, tier: 0, base: { ...data.base } } }); view?.playOnce("victory", 0.9); };
+    const preview = () => { view?.update({ physique: { form: "none", stage: 0, base: { ...data.base } } }); view?.playOnce("victory", 0.9); };
     preview();
     layer.querySelector("#creatorBody").onclick = event => {
       const body = event.target.closest("button")?.dataset.body;

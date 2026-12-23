@@ -309,7 +309,7 @@ div.got { display: flex; flex-wrap: wrap; gap: .8cqw; } div.got > span { display
 .game-frame .form-row h3 { margin: .2cqw 0 .6cqw; font: 900 2.3cqw/1.1 var(--f); color: var(--ink); } .form-row small { display: flex; align-items: center; gap: .2cqw; font: 800 1.25cqw/1.3 var(--f); color: #6a5f48; white-space: nowrap; } .form-row ul { list-style: none; margin: .8cqw 0 .5cqw; padding: 0; display: grid; gap: .4cqw; font: 700 1.25cqw/1.4 var(--f); } .form-row li b { margin-right: .5cqw; color: var(--c); } .form-row em { font: 900 1.3cqw/1.3 var(--f); }
 .hm-sheet.morph { overflow: hidden; padding: 0; background: var(--ink); } .morph > .morph { position: absolute; inset: 0; overflow: hidden; background: var(--c); }
 .morph-rays { position: absolute; inset: -40%; background: repeating-conic-gradient(from 0deg at 34% 54%, #0000 0 6deg, #0003 0 12deg); animation: morph-spin 24s linear infinite; } .morph.s3 .morph-rays { background: repeating-conic-gradient(from 0deg at 36% 54%, #ffcf1f 0 6deg, #0000 0 12deg); } @keyframes morph-spin { to { rotate: 360deg; } }
-.morph-old, .morph-new { position: absolute; left: 0; bottom: -1.5cqw; width: 46cqw; height: 57cqw; } .morph.s3 .morph-new { left: -2cqw; width: 52cqw; bottom: -4cqw; height: 62cqw; }
+.morph-old, .morph-new { position: absolute; left: 0; bottom: -1.5cqw; width: 46cqw; height: 57cqw; } .morph.s3 .morph-new { left: -1cqw; width: 48cqw; bottom: 0; height: 58cqw; }
 .morph-old { animation: morph-old 1s both; } @keyframes morph-old { 0% { filter: none; scale: .92; } 45% { filter: none; } 60% { filter: brightness(0) invert(1); } 100% { filter: brightness(0) invert(1); scale: 1.08; opacity: 1; } 10%, 30%, 50%, 70%, 90% { translate: -.7cqw 0; } 20%, 40%, 60%, 80% { translate: .7cqw 0; } }
 .morph-old { animation-fill-mode: both; } .morph-new { animation: morph-new .42s 1s cubic-bezier(.2, .9, .3, 1.25) both; } @keyframes morph-new { from { scale: 1.9; opacity: 0; filter: brightness(0) invert(1); } 40% { opacity: 1; } to { scale: 1; opacity: 1; filter: none; } }
 .morph-old .bust { animation: morph-hide .01s 1s both; } @keyframes morph-hide { from { visibility: visible; } to { visibility: hidden; } }
@@ -322,4 +322,4 @@ div.got { display: flex; flex-wrap: wrap; gap: .8cqw; } div.got > span { display
 .hm-screen.on-dream, .hm-sheet.morph { top: 0 !important; }
 .form-strip > .bust { flex-basis: 9.4cqw; } .form-next { width: 5cqw; height: 6.4cqw; right: 1.4cqw; } .form-next b { font-size: 2.8cqw; }
 .dream-card.claw .dream-big { left: 1cqw; right: -6cqw; top: -4cqw; }
-.morph.mech.s3 .morph-new { bottom: -9cqw; }
+.morph.mech.s3 .morph-new { bottom: -1cqw; }

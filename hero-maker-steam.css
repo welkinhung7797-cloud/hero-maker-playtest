@@ -124,7 +124,7 @@
 .title-copy .title-kicker { color: #fff; }
 .title-tagline { margin: 0 0 1.6cqw; font-size: max(15px, 1.5cqw); font-weight: 700; }
 .title-tagline b { color: #ffd33d; }
-.title-office { margin: 1.4cqw 0 0; font-size: max(12px, .95cqw); opacity: .92; }
+.title-office { max-width: 18cqw; margin: 1.4cqw 0 0; font-size: max(12px, .95cqw); opacity: .92; }
 .title-hero { position: absolute; left: 40%; right: 2%; top: 3%; bottom: 9%; z-index: 1; }
 .title-hero canvas, .hall-hero canvas { display: block; width: 100%; height: 100%; }
 .title-form {
