@@ -180,7 +180,6 @@
 @media (max-width: 900px) { .game-frame .top-run-status .rb-relics { display: none; } }
 
 /* 新手說明變長了：小螢幕要能捲 */
-.intro-card { max-height: 94%; overflow-y: auto; }
 
 /* ── 手機橫放 ── */
 .map-node { min-width: 38px; min-height: 38px; }
@@ -254,9 +253,6 @@
 
 /* ══ 2026-12-09 簡化：業主回饋「不知道點哪、背景花、不知道自己在哪、牌被畫面切到」 ══ */
 /* 開場說明：三行大字 */
-.intro-card { width: 46cqw; }
-.intro-card ol { font-size: max(17px, 1.75cqw); line-height: 1.5; }
-.intro-card li { margin-bottom: 1.1cqw; }
 
 /* 地圖：底色乾淨；走不到的站只剩淡淡的輪廓，能點的站才有顏色和名字 */
 #runLayer[data-view="map"] { background-image: none !important; }

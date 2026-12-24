@@ -2,8 +2,8 @@
 // 規則在 engine、劇本在 story；對決時先算完，再把 engine 吐出來的事件一個一個演出來。
 (() => {
   "use strict";
-  const engine = globalThis.HeroMakerEngine, rules = globalThis.HeroMakerRules, store = globalThis.HeroMakerSave, meta = globalThis.HeroMakerMeta, cardFx = globalThis.HeroMakerCardFx, story = globalThis.HeroMakerStory, { icon, potion: potionIcon, pet } = globalThis.HeroMakerIcons;
-  const { SCHOOLS, RELICS, POTIONS, POWERS, FOES, ACTS, GROWTH, FORMS, KEYWORDS, card } = engine, { CAST, SCENES, DRILLS, GRIT, EVENTS } = story;
+  const engine = globalThis.HeroMakerEngine, rules = globalThis.HeroMakerRules, store = globalThis.HeroMakerSave, meta = globalThis.HeroMakerMeta, cardFx = globalThis.HeroMakerCardFx, story = globalThis.HeroMakerStory, { icon, potion: potionIcon } = globalThis.HeroMakerIcons;
+  const lessons = globalThis.HeroMakerLesson, { SCHOOLS, RELICS, POTIONS, POWERS, FOES, ACTS, GROWTH, FORMS, KEYWORDS, card } = engine, { CAST, SCENES, DRILLS, GRIT, EVENTS } = story;
   const $ = selector => document.querySelector(selector);
   const frame = $("#gameFrame"), battleBox = $("#hmBattle"), screenBox = $("#hmScreen"), sheetBox = $("#hmSheet"), topBar = $("#hmTop"), tipBox = $("#hmTip"), handBox = $("#hmHand");
   const pick = list => list[Math.floor(Math.random() * list.length)], between = (low, high) => low + Math.floor(Math.random() * (high - low + 1));
@@ -68,16 +68,9 @@
   // ── 角色頭像：第一次用到才拍，拍好就留著 ──
   const busts = new Map(), lineup = [];
   let artRoom = null, shooting = false;
-  const actorLook = who => {
-    const look = rules.getHeroAppearance(rules.createFreshParts());
-    for (const key of ["head", "arms", "core", "butt", "legs"]) look[key].size = who.belly > .5 && key === "core" ? 2 : .6;
-    Object.assign(look.physique, { muscle: who.muscle, belly: who.belly, tier: 3, route: "comic", hairStyle: who.hair, powers: [], base: { body: who.body, species: "human" } });
-    if (who.suit) { const [primary, secondary, trim, emblem] = who.suit; look.physique.costume = { key: who.name, name: who.name, primary, secondary, trim, emblem, mask: "none", emblemDisc: trim, emblemMark: primary }; }
-    return look;
-  };
+  const castLook = id => { const look = rules.getHeroAppearance(rules.createFreshParts()); Object.assign(look.physique, { form: "none", stage: 0, grow: {}, cast: id, powers: [], base: { body: "male", species: "human" } }); return look; };
   const bustKey = (id, mood) => id === "hero" ? `hero|${mood}|${run.dream}${run.stage}|${JSON.stringify(run.grow)}|${run.wins}` : `${id}|${mood}`;
   function bust(id, mood = "") {
-    if (CAST[id].pet) return `<span class="bust pet">${pet(CAST[id].pet, mood)}</span>`;
     const key = bustKey(id, mood);
     if (!busts.has(key) && !lineup.some(item => item.key === key)) { lineup.push({ key, id, mood }); void shoot(); }
     return `<span class="bust" data-bust="${key.replaceAll('"', "'")}">${busts.has(key) ? `<img src="${busts.get(key)}" alt="" draggable="false">` : ""}</span>`;
@@ -97,15 +90,16 @@
       const art = await artRoom;
       await art.ready;
       while (lineup.length) {
-        const { key, id, mood, form, stage, plain } = lineup[0], who = CAST[id];
-        busts.set(key, form ? art.renderFigure(lookAs(form, stage, plain), ...(stage === 3 ? POSES[form] : POSES.none), form === "claw" ? .1 : .35, stage === 3 ? (form === "claw" ? 4 : 3.55) : 3.1) : who.me ? art.renderBust(heroLook(), null, mood) : art.renderBust(actorLook(who), who.palette ?? null, mood, who.extras));
+        const { key, id, mood, form, stage, plain } = lineup[0];
+        busts.set(key, form ? art.renderFigure(lookAs(form, stage, plain), ...(stage === 3 ? POSES[form] : POSES.none), form === "claw" ? .1 : .35, stage === 3 ? (form === "claw" ? 4 : 3.55) : 3.1) : id === "hero" ? art.renderBust(heroLook(), mood) : art.renderBust(castLook(id), mood));
         lineup.shift();
         document.querySelectorAll(".bust[data-bust]").forEach(box => { if (box.dataset.bust === key.replaceAll('"', "'") && !box.firstChild) box.innerHTML = `<img src="${busts.get(key)}" alt="" draggable="false">`; });
         await wait(16);
       }
     } catch (error) { console.warn("頭像畫不出來，改用文字", error); lineup.length = 0; } finally { shooting = false; }
   }
-  const foePic = art => typeof art === "string" ? `<img src="${art[0] === "m" ? "assets/foes" : "assets/cards/cut"}/${art.slice(2)}.webp" alt="" draggable="false">` : "";
+  const castOf = art => art.startsWith("c:") ? art.slice(2) : null;
+  const foePic = art => castOf(art) ? bust(castOf(art)) : `<img src="${art[0] === "m" ? "assets/foes" : "assets/cards/cut"}/${art.slice(2)}.webp" alt="" draggable="false">`;
   const itemPic = art => art.includes(":") ? foePic(art) : `<img src="assets/cards/cut/${art}.webp" alt="" draggable="false">`;
 
   // ── 擂台 ──
@@ -117,16 +111,6 @@
     arenaReady = import("./hero-maker-stage.mjs").then(({ mountBattleArena }) => { arena = mountBattleArena($("#hmArena"), heroLook(), { sound: (name, options) => meta?.sfx(name, options) }); }).catch(error => console.error("3D 擂台載入失敗，改用平面", error));
     return arenaReady;
   }
-  const HAIR = ["sidepart", "spiky", "slick", "mohawk", "ponytail", "afro", "long", "buns", "bald"];
-  function foeLook(day) {
-    const seed = n => { const x = Math.sin(day * 12.9898 + n * 78.233) * 43758.5453; return x - Math.floor(x); };
-    const size = .5 + (day > 10 ? day % 5 + 2 : day) * .28, part = n => ({ size: seed(n) * size, length: seed(n + 7) * size * .5, effectId: "neutral", color: null });
-    return { head: part(1), arms: part(2), core: part(3), butt: { ...part(4), size: part(4).size * .5 }, legs: part(5),
-      physique: { muscle: Math.min(1, .2 + seed(8) * .4 + day * .05), belly: Math.max(0, Math.min(1, seed(9) * 1.1 - .2)), tier: day >= 7 ? 3 : 2, route: seed(10) > .5 ? "academy" : "comic", hairStyle: HAIR[Math.floor(seed(11) * HAIR.length)],
-        powers: day >= 4 ? [["blast", "engine", "harden", "web", "armor", "hammer", "rage", "claws", "shield", "hover"][Math.floor(seed(14) * 10)]] : [],
-        base: { body: ["male", "female", "neutral"][Math.floor(seed(12) * 3)], species: ["human", "human", "wolf", "cat", "rabbit"][Math.floor(seed(13) * 5)] } } };
-  }
-
   // ── 小提示：有 data-tip 的東西，滑過去或點一下就說明 ──
   function showTip(target) {
     if (!target && lifted !== null) return;                      // 正在看某張牌：旁邊的關鍵字說明留著
@@ -341,7 +325,7 @@
       const info = card(e.id);
       chain = 0; skill = ""; acting = info.type === "attack";
       dropCard(e.u, info.type === "power" ? "to-power" : "to-foe");
-      feed(e.id);
+      if (!run.lesson) feed(e.id);
       sfx("play");
       if (info.cover) {
         cardFx.cutIn(frame, info); sfx("crit"); arena?.update(heroLook());
@@ -452,6 +436,7 @@
     for (const u of [...cards.keys()]) if (!b.hand.some(item => item.u === u)) dropCard(u, "to-disc");
     drawHand();
     arena?.update(heroLook());
+    if (run.lesson) { teachOn(); save(); return; }
     if (engine.over(b)) { fighting = false; noArrow(); b.hero.hp > 0 ? won() : lost(); } else save();
   }
   function commit() { queue.push(...b.ev); b.ev = []; void pump(); }
@@ -460,16 +445,19 @@
     if (!fighting || engine.over(b)) return;
     const item = b.hand.find(one => one.u === u), node = cards.get(u);
     if (!item || !node) return;
+    if (run.lesson && !lessonOk(item.id)) { node.classList.remove("nope"); void node.offsetWidth; node.classList.add("nope"); scold(); return; }
     const lock = engine.lockOf(b, item);
     if (lock) { node.classList.remove("nope"); void node.offsetWidth; node.classList.add("nope"); banner(lock, "small", 700); return; }
     lifted = null; tipBox.hidden = true;
     if (card(item.id).type === "power") drawPowers();
     engine.play(b, u);
+    if (run.lesson) nextStep();
     commit();
     drawHand();
   }
   function endTurn() {
     if (!fighting || playing || engine.over(b)) return;
+    if (run.lesson) { if (!stepNow()?.end) { scold(); return; } nextStep(); }
     lifted = null; tipBox.hidden = true;
     engine.endTurn(b);
     commit();
@@ -480,18 +468,19 @@
     view = { foes: b.foes.map(engine.shot), aim: b.aim, intents: b.foes.map((_, i) => engine.intentOf(b, i)), hhp: b.hero.hp, hb: b.hero.block, str: b.hero.str + b.hero.tempStr, dex: b.hero.dex, vuln: b.hero.vuln, weak: b.hero.weak, frail: b.hero.frail, energy: b.energy, played: b.played, extra: b.extra, counts: [b.draw.length, b.disc.length, b.gone.length], over: false };
     battleBox.dataset.act = run.act;
     if (fx) { fx.spots.foes.length = fx.feet.foes.length = 0; }
+    lessonBox.hidden = pointBox.hidden = true; battleBox.classList.toggle("teaching", Boolean(run.lesson));
     layFoes(); drawUnits(); drawMeters(); drawPowers(); drawChain();
-    const mine = token, main = b.foes.map(foe => FOES[foe.id]).sort((p, q) => q.hp[1] - p.hp[1])[0], speaker = b.foes.findIndex(foe => FOES[foe.id] === main), kind = main.boss ? "魔王" : main.elite ? "菁英" : `${GROWTH[run.fight.train].name}訓練`;
+    const mine = token, main = b.foes.map(foe => FOES[foe.id]).sort((p, q) => q.hp[1] - p.hp[1])[0], speaker = b.foes.findIndex(foe => FOES[foe.id] === main), kind = run.lesson ? `第 ${run.lesson.n + 1} 課` : main.boss ? "魔王" : main.elite ? "菁英" : `${GROWTH[run.fight.train].name}訓練`;
     await readyArena();
     if (mine !== token) return;
-    arena?.setEnemies(b.foes.map(({ id }) => { const foe = FOES[id]; if (typeof foe.art === "string") return { art: foe.art, flip: Boolean(foe.flip), size: foe.boss ? 1.12 : 1 }; return { parts: foeLook(foe.art.look), palette: foe.art.palette, size: foe.art.small ? .74 : b.foes.length > 1 ? .92 : 1 }; }));
+    arena?.setEnemies(b.foes.map(({ id }) => { const foe = FOES[id]; const who = castOf(foe.art); if (who) return { parts: castLook(who), size: foe.boss ? 1.16 : 1.06 }; return { art: foe.art, flip: Boolean(foe.flip), size: foe.boss ? 1.12 : 1 }; }));
     arena?.reset(); arena?.update(heroLook()); arena?.aim(b.aim);
     b.foes.forEach((foe, i) => { if (foe.hp <= 0) arena?.down(i); else if (foe.frozen) arena?.freeze(i, true); });
     stageOn(); acting = false; skill = ""; meta?.music(main.boss ? "boss" : "fight");
     fx.clear(); fx.level(view);
     fighting = true;
     const events = b.ev; b.ev = [];
-    if (fresh) { arena?.act("hero", "enter"); banner(`<small>${kind}</small>${teamName(b.foes.map(foe => foe.id))}`, "intro", 1300); talk(speaker, main.say, 3200); sfx("turn"); await wait(calm() ? 500 : 1250); if (mine !== token) return; }
+    if (fresh) { arena?.act("hero", "enter"); banner(`<small>${kind}</small>${run.lesson ? lessonNow().name : teamName(b.foes.map(foe => foe.id))}`, "intro", 1300); if (!run.lesson?.n) talk(speaker, main.say, 3200); sfx("turn"); await wait(calm() ? 500 : 1250); if (mine !== token) return; }
     queue = fresh ? events : [];
     void pump();
   }
@@ -593,7 +582,7 @@
   const coached = () => { try { return globalThis.HeroMakerStore.getItem(COACHED) === "1"; } catch { return true; } };
   function coach() {
     coachBox.hidden = true;
-    if (coached() || engine.over(b)) return;
+    if (run.lesson || coached() || engine.over(b)) return;
     if (b.turn > 3 || run.wins) { try { globalThis.HeroMakerStore.setItem(COACHED, "1"); } catch { /* 記不住就下次再講 */ } return; }
     const any = b.hand.some(item => !engine.lockOf(b, item)), hits = engine.incoming(b) > b.hero.block;
     coachBox.textContent = !any ? "能量用完了，按「結束回合」。" : b.turn === 1 && !b.played ? "對手頭上是牠下一招。點牌打出去，左下角是能量。" : hits ? "對手要攻擊了，用「格擋」抵銷傷害。" : "傷害都擋住了，剩下的能量拿去攻擊。";
@@ -601,24 +590,65 @@
   }
   const teamName = ids => { const count = {}; for (const id of ids) count[id] = (count[id] ?? 0) + 1; return Object.entries(count).sort((p, q) => FOES[q[0]].hp[1] - FOES[p[0]].hp[1]).map(([id, n]) => `${FOES[id].name}${n > 1 ? ` ×${n}` : ""}`).join("、"); };
 
+  // ── 上場前教學：一步一步帶，只有現在該做的那件事做得了 ──
+  const TAUGHT = "hero-maker-taught", lessonBox = $("#hmLesson"), pointBox = $("#hmPoint");
+  const taught = () => { try { return JSON.parse(globalThis.HeroMakerStore.getItem(TAUGHT) ?? "[]"); } catch { return []; } };
+  const lessonList = () => lessons.lessonsOf(run.school, run.lesson.short), lessonNow = () => lessonList()[run.lesson.n], stepNow = () => lessonNow().steps[run.lesson.step];
+  const lessonOk = id => stepNow()?.play === id, nextStep = () => { run.lesson.step += 1; lessonBox.classList.remove("wrong"); pointBox.hidden = true; };
+  function teach() {
+    const known = taught();
+    if (known.includes(run.school)) { go("map"); return; }
+    run.lesson = { n: 0, step: 0, short: known.length > 0 };
+    openLesson();
+  }
+  function openLesson() {
+    run.fight = { kind: "train", train: SCHOOLS[run.school].grow };
+    run.battle = lessons.setup(lessonNow(), run);
+    sheet = null; run.screen = "fight"; save(); render(true);
+  }
+  function endLessons() {
+    try { globalThis.HeroMakerStore.setItem(TAUGHT, JSON.stringify([...new Set([...taught(), run.school])])); globalThis.HeroMakerStore.setItem(COACHED, "1"); } catch { /* 記不住就下次再教 */ }
+    fighting = false; token += 1; run.lesson = null; run.battle = null; lessonBox.hidden = pointBox.hidden = true; go("map");
+  }
+  function scold() { sfx("deny"); lessonBox.classList.remove("wrong"); void lessonBox.offsetWidth; lessonBox.classList.add("wrong"); const line = lessonBox.querySelector("p"); if (line) line.innerHTML = stepNow()?.look ? "等一下，先聽我講完，按「懂了」。" : lessonNow().wrong; }
+  function teachOn() {
+    const lesson = lessonNow(), step = stepNow(), list = lessonList(), last = run.lesson.n === list.length - 1;
+    const talkBox = (mood, text, button) => { lessonBox.className = `hm-lesson ${step ? "" : "finish"}`; lessonBox.innerHTML = `${bust("knee", mood)}<div><small>${list.length > 1 ? `第 ${run.lesson.n + 1} 課／共 ${list.length} 課` : "新流派"}　${lesson.name}</small><p>${text}</p>${button}</div>${step ? '<button type="button" class="lesson-skip" data-act="lesson-skip">我會了，跳過</button>' : ""}`; lessonBox.hidden = false; };
+    for (const [u, node] of cards) { const id = b.hand.find(item => item.u === u)?.id; node.classList.toggle("teach", Boolean(step?.play) && id === step.play && ![...cards.values()].some(other => other !== node && other.classList.contains("teach"))); node.classList.toggle("dim", !step?.play || id !== step.play); }
+    $("#hmEnd").classList.toggle("teach", Boolean(step?.end));
+    if (step) { talkBox("", step.say, step.look ? '<button type="button" class="go" data-act="lesson-ok">懂了</button>' : ""); point(step); return; }
+    fighting = false; noArrow(); pointBox.hidden = true; sfx("win"); arena?.act("hero", "win");
+    const next = `<button type="button" class="go" data-act="lesson-next">${last ? "開始訓練！" : "下一課"}</button>`;
+    if (!lesson.combo) { talkBox("grin", `<b>${lesson.done[0]}</b>${lesson.done[1]}`, next); return; }
+    const { right, wrong } = lessons.damageOf(lessons.setup(lesson, run), lesson);
+    talkBox("yell", `<b>記住：${lesson.rule}</b>同樣這幾張牌，順序不同差這麼多：<span class="versus"><i>照順序<b>${right}</b></i><i class="low">亂丟<b>${wrong}</b></i></span>`, next);
+  }
+  // 大箭頭：指著現在要按的東西
+  function point(step) {
+    const target = step.play ? handBox.querySelector(".in-hand.teach") : step.end ? $("#hmEnd") : step.look === "energy" ? $("#hmEnergy") : foesBox.querySelector(".hm-intent");
+    if (!target) { pointBox.hidden = true; return; }
+    const mine = run.lesson.step, put = () => { if (!run?.lesson || run.lesson.step !== mine || !target.isConnected) return; const side = step.look === "intent", [x, y] = local(target, side ? 1 : .5, side ? .5 : 0); pointBox.className = `hm-point ${side ? "from-right" : ""}`; pointBox.style.left = `${x * 100}%`; pointBox.style.top = `${y * 100}%`; pointBox.hidden = false; };
+    setTimeout(put, 260); setTimeout(put, 700);
+  }
+
   // ── 走進一站 ──
   let walking = false;
   async function walk(id) {
     if (walking || !openNodes().includes(id)) return;
     walking = true;
     sfx("click");
-    const to = screenBox.querySelector(`.map-node[data-id="${id}"]`);
-    to?.classList.add("going");
-    await wait(calm() ? 60 : 420);
+    const to = screenBox.querySelector(`.stop[data-id="${id}"]`), node = nodeOf(id);
+    to?.classList.add("going"); to?.parentElement.classList.add("chosen");
+    sfx(FIGHTS.includes(node.type) ? "hammer" : "bell"); cast?.line?.act(0, FIGHTS.includes(node.type) ? "power" : "win");
+    await wait(calm() ? 60 : 620);
     walking = false;
-    const node = nodeOf(id);
     run.at = id; run.visited.push(id); run.fed = [];
     if (node.type === "boss") play(`a${run.act}boss`, "enter");
     else if (node.row === 5) play(`a${run.act}mid`, "enter");
     else enter();
   }
   // 劇情播完要接什麼：存成名字，關掉遊戲再回來也接得上
-  const AFTER = { enter: () => enter(), map: () => go("map"), act: () => nextAct(), over: () => over(true), a1open: () => play("a1open", "map") };
+  const AFTER = { enter: () => enter(), map: () => go("map"), act: () => nextAct(), over: () => over(true), a1open: () => play("a1open", "teach"), teach: () => teach() };
   function play(id, then) {
     if (run.told.includes(id)) { AFTER[then](); return; }
     run.told.push(id); run.scene = { id, line: 0, then };
@@ -626,7 +656,7 @@
   }
   function enter() {
     const node = nodeOf(run.at);
-    if (node.type === "train" || node.type === "elite" || node.type === "boss") { battle(node.type === "boss" ? ACTS[run.act - 1].boss[run.boss] : draft(node.type, node.train), node.type); return; }
+    if (node.type === "train" || node.type === "elite" || node.type === "boss") { const group = groupOf(node); if (node.type !== "boss") { if (node.type === "train") run.easy += 1; run.met.push(groupKey(group)); } battle(group, node.type); return; }
     if (node.type === "chest") {
       run.loot = { title: "置物櫃", who: "cat", say: "「喵。」（這是我藏的，算你便宜，不用錢。）", rows: [{ kind: "gold", n: between(23, 35) }, ...freeRelics(1).map(id => ({ kind: "relic", id }))], from: "chest" };
       go("loot"); return;
@@ -636,12 +666,13 @@
     if (node.type === "drill") { run.drill = { opts: shuffled(KINDS).slice(0, 3).map(key => pick(DRILLS.map((_, i) => i).filter(i => DRILLS[i].key === key && !run.met.includes(`d${i}`)).concat(run.met.length > 60 ? DRILLS.map((_, i) => i).filter(i => DRILLS[i].key === key) : []) ) ?? DRILLS.findIndex(item => item.key === key)), at: null, done: null }; go("drill"); return; }
     go(node.type);
   }
+  const FIGHTS = ["train", "elite", "boss"], groupKey = group => `${run.act}${group.ids.join("+")}`;
+  // 對手在選路的時候就決定好，畫面上看到誰就會打到誰
+  const groupOf = node => node.type === "boss" ? ACTS[run.act - 1].boss[run.boss] : node.group ??= draft(node.type, node.train);
   function draft(type, train) {
-    const act = ACTS[run.act - 1], list = type === "elite" ? act.elite : run.easy < 3 ? act.easy : act.normal, key = group => `${run.act}${group.ids.join("+")}`, fresh = group => !run.met.includes(key(group));
-    if (type === "train") run.easy += 1;
-    const same = list.filter(group => group.train === train), pool = [same.filter(fresh), same, list.filter(fresh), list].find((one, i) => one.length && (type === "train" ? true : i > 1)), group = pick(pool);
-    run.met.push(key(group));
-    return group;
+    const act = ACTS[run.act - 1], list = type === "elite" ? act.elite : run.easy < 3 ? act.easy : act.normal, fresh = group => !run.met.includes(groupKey(group));
+    const same = list.filter(group => group.train === train), pool = [same.filter(fresh), same, list.filter(fresh), list].find((one, i) => one.length && (type === "train" ? true : i > 1));
+    return pick(pool);
   }
   function battle(group, kind) {
     const { heat } = run;
@@ -841,7 +872,7 @@
     school: () => `<div class="hm-page schools"><header><h2>選擇你的新人</h2>${topHeat() ? `<div class="heat">${HEATS.slice(0, topHeat() + 1).map((name, i) => `<button type="button" data-act="heat" data-index="${i}" aria-pressed="${run.heat === i}" data-tip="${i ? `<b>難度 ${i}</b>${HEATS.slice(1, i + 1).join("。")}。` : "沒有額外規則。"}">${i ? `難度 ${i}` : name}</button>`).join("")}</div>` : ""}</header><div class="school-grid">${Object.entries(SCHOOLS).map(([key, school]) => `<button type="button" class="school-card" data-act="school" data-id="${key}" style="--c:${school.color}">
         <span class="pics">${school.kit.slice(0, 2).map(id => `<img src="assets/cards/cut/${card(id).art ?? id}.webp" alt="">`).join("")}</span><strong>${school.name}</strong><small>${icon(school.grow)}${GROWTH[school.grow].name} +1</small><span class="loop">${school.loop.map(step => `<i>${step}</i>`).join("")}</span></button>`).join("")}</div></div>`,
     scene: () => { const { id, line } = run.scene, { title, lines } = SCENES[id], [who, say, mood = ""] = lines[line], other = [...lines.slice(0, line + 1)].reverse().find(([one]) => one !== "hero" && one !== who)?.[0], left = who === "hero";
-      return `<div class="hm-scene act${run.act}" data-act="scene-next" role="button" tabindex="0"><h2>${title}</h2><div class="cast left ${left ? "on" : ""}">${bust("hero", left ? mood : "")}</div><div class="cast right ${left ? "" : "on"}">${left && other ? bust(other) : left ? "" : bust(who, mood)}</div>
+      return `<div class="hm-scene act${run.act}" data-act="scene-next" role="button" tabindex="0">${globalThis.HeroMakerScenery.stage(run.act)}<h2>${title}</h2><div class="cast left ${left ? "on" : ""}">${bust("hero", left ? mood : "")}</div><div class="cast right ${left ? "" : "on"}">${left && other ? bust(other) : left ? "" : bust(who, mood)}</div>
         <div class="line ${left ? "left" : "right"} ${mood}" style="--c:${CAST[who].color}"><strong>${CAST[who].name}<small>${CAST[who].role}</small></strong><p aria-live="polite">${say}</p><i class="more"></i></div><span class="count">${line + 1} / ${lines.length}</span><button type="button" class="quiet skip" data-act="scene-skip">跳過</button></div>`; },
     map: mapPage,
     loot: () => { const { title, rows, who, say, from } = run.loot; return `<div class="hm-page spoils"><div class="loot-box"><h2>${title}</h2><ul>${rows.map((row, i) => { const [pic, text] = LOOT[row.kind](row), full = row.kind === "potion" && run.potions.length >= slots(); return row.taken ? "" : `<li><button type="button" data-act="loot" data-index="${i}" class="loot-${row.kind}" ${full ? 'aria-disabled="true"' : ""}>${pic}<span>${text}${full ? "<small>藥水欄位已滿</small>" : ""}</span></button></li>`; }).join("") || '<li class="empty">全部拿完了。</li>'}</ul></div><aside>${speaker(who, say, "grin")}${from === "chest" ? "" : growTable(true)}</aside><button type="button" class="go next" data-act="loot-done">繼續</button></div>`; },
@@ -876,25 +907,52 @@
     return `<div class="deck-grid">${order.map(({ id, index }) => big(id, act, `data-index="${index}" ${chosen.includes(index) ? 'aria-pressed="true"' : ""}`)).join("") || "<p>沒有可以選的牌。</p>"}</div>`;
   }
 
-  // ── 地圖：一幕一張，從下往上捲 ──
-  const ROW_H = 7.6, MAP_H = 17.6 * ROW_H;
-  function mapPage(view = false) {
-    const open = new Set(openNodes()), visited = new Set(run.visited), bossGroup = ACTS[run.act - 1].boss[run.boss], bossName = teamName(bossGroup.ids.filter(id => FOES[id].boss));
-    const spot = node => node.type === "boss" ? [50, 6.5] : [14 + node.col * 12 + node.dx * 4.4, MAP_H - 5 - node.row * ROW_H + node.dy * 2.2];
-    const reach = new Set(open);
-    for (const id of reach) for (const nextId of nodeOf(id).next) reach.add(nextId);
-    const lines = run.map.nodes.flatMap(node => node.next.map(id => { const [x1, y1] = spot(node), [x2, y2] = spot(nodeOf(id)), kind = visited.has(node.id) && visited.has(id) ? "walked" : node.id === run.at && open.has(id) ? "ahead" : reach.has(node.id) && reach.has(id) ? "" : "off"; return `<line class="${kind}" x1="${x1 * .56}" y1="${y1}" x2="${x2 * .56}" y2="${y2}"/>`; })).join("");
-    const nodes = run.map.nodes.map(node => {
-      const [x, y] = spot(node), [base, text] = NODE[node.type], name = node.type === "boss" ? bossName : node.type === "train" ? `${GROWTH[node.train].name}訓練` : base, isOpen = open.has(node.id) && !view;
-      return `<button type="button" class="map-node ${node.type} ${isOpen ? "open" : ""} ${visited.has(node.id) ? "done" : ""} ${node.id === run.at ? "here" : ""} ${node.type === "train" && run.dream && run.stage < 3 && FORMS[run.dream].keys.includes(node.train) ? "want" : ""} ${reach.has(node.id) || visited.has(node.id) ? "" : "off"}" style="left:${x}%;top:${y}cqw" data-act="node" data-id="${node.id}" data-tip="<b>${name}</b>${text}" ${isOpen ? "" : 'aria-disabled="true" tabindex="-1"'} aria-label="${name}">${node.type === "boss" ? `<span class="boss-pic">${foePic(FOES[bossGroup.ids.find(id => FOES[id].boss)].art) || icon("boss")}</span><strong>${name}</strong>` : icon(node.type)}${node.type === "train" ? `<i style="--c:${GROWTH[node.train].color}">${icon(node.train)}</i>` : ""}</button>`;
-    }).join("");
-    return `<div class="hm-map act${run.act}"><aside class="map-side"><h2><small>第 ${run.act} 幕</small>${ACTS[run.act - 1].name}</h2>${formStrip()}${growTable(Boolean(run.dream))}<div class="mine">${schoolChips(run.deck)}</div></aside>
-      <div class="map-scroll"><div class="map-paper" style="height:${MAP_H}cqw"><svg viewBox="0 0 56 ${MAP_H}" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>${nodes}</div></div>
-      <ul class="map-legend"><li><strong>圖例</strong></li>${Object.entries(NODE).filter(([key]) => key !== "boss").map(([key, [name, text]]) => `<li data-tip="<b>${name}</b>${text}">${icon(key)}${name}</li>`).join("")}</ul></div>`;
+  // ── 選路：一次只看眼前三個選擇，寫清楚要不要打、會拿到什麼 ──
+  const BOSS_ROW = 15, bossOf = () => { const { ids } = ACTS[run.act - 1].boss[run.boss], lead = ids.find(id => FOES[id].boss); return { id: lead, name: teamName(ids.filter(id => FOES[id].boss)) }; };
+  const facePic = id => foePic(FOES[id].art), plus = (mark, text) => `<li>${mark}${text}</li>`;
+  const wants = node => node.type === "train" && Boolean(run.dream) && run.stage < 3 && FORMS[run.dream].keys.includes(node.train);
+  function stopInfo(node) {
+    const fight = FIGHTS.includes(node.type), group = fight ? groupOf(node) : null, foes = group ? [...new Set(group.ids)] : [], mate = foes.length ? `<span class="crowd n${Math.min(3, foes.length)}">${foes.slice(0, 3).map(facePic).join("")}</span>` : "";
+    if (node.type === "train") { const { name } = GROWTH[node.train]; return { title: `練${name}`, sub: `對手：${teamName(group.ids)}`, pic: mate, color: GROWTH[node.train].color, tag: "要打", list: plus(icon(node.train), `${name} <b>+1</b>${wants(node) ? "<u>變身要練</u>" : ""}`) + plus(icon("deck"), "選 1 張新牌") + plus(icon("coin"), "金幣") }; }
+    if (node.type === "elite") return { title: "打菁英", sub: `對手：${teamName(group.ids)}`, pic: mate, color: "#a3182c", tag: "很難打", hot: true, list: plus(icon("chest"), "<b>1 個遺物</b>") + plus(icon(group.train), `${GROWTH[group.train].name} <b>+2</b>`) + plus(icon("deck"), "選 1 張新牌") };
+    if (node.type === "boss") return { title: teamName(group.ids.filter(id => FOES[id].boss)), sub: "這一幕的最後一關", pic: mate, color: "#5a1690", tag: "魔王", hot: true, list: plus(icon("grow"), "<b>變身進度 +3</b>") + plus(icon("chest"), "魔王遺物") + plus(icon("deck"), "稀有牌") };
+    const card3 = (...arts) => `<span class="props">${arts.map(art => itemPic(art)).join("")}</span>`;
+    return {
+      story: { title: "突發事件", sub: "會遇到怪事，有好有壞", pic: '<span class="what">？</span>', color: "#7a45d0", tag: "不用打", list: plus(icon("story"), "看劇情，自己選結果") },
+      drill: { title: "特訓", sub: "選一項能力來練", pic: card3("tire_flip"), color: "#159a8c", tag: "不用打", list: plus(icon("grow"), "能力 <b>+1 到 +3</b>") + plus(icon("heart"), "練越兇，越傷身體") },
+      rest: { title: "休息處", sub: "三件事選一件做", pic: card3("nap_pod"), color: "#1b7fd6", tag: "不用打", list: plus(icon("heart"), `回復 <b>${Math.min(run.max - run.hp, sleepHeal())}</b> 點生命`) + plus(icon("smash"), "或升級 1 張牌") + plus(icon("ritual"), "或合成封面卡") },
+      shop: { title: "福利社", sub: `你有 ${run.gold} 金幣`, pic: `<span class="crowd n1">${bust("auntie", "grin")}</span>`, color: "#e0457e", tag: "不用打", list: plus(icon("deck"), "買牌、遺物、藥水") + plus(icon("junk"), "丟掉一張爛牌") },
+      chest: { title: "置物櫃", sub: "辦公室的貓藏的", pic: `<span class="crowd n1">${bust("cat")}</span>`, color: "#f0a51c", tag: "免費", list: plus(icon("chest"), "<b>1 個遺物</b>") + plus(icon("coin"), "金幣") },
+    }[node.type];
   }
-  function showSpot(box) {
-    const scroll = box.querySelector(".map-scroll"), here = box.querySelector(".map-node.here") ?? box.querySelector(".map-node.open");
-    if (scroll && here) scroll.scrollTop = here.offsetTop - scroll.clientHeight * .72;
+  // 鐵膝蓋給的建議：一次只說一個理由
+  function adviceOf(open) {
+    if (open.length < 2) return null;
+    if (run.act === 1 && !run.at) { const first = open.find(wants) ?? open[0]; return [first, "三個選一個就好。白色那塊寫的，就是你會拿到的。"]; }
+    const find = type => open.find(node => node.type === type), low = run.hp / run.max, train = open.find(wants) ?? find("train"), name = train && GROWTH[train.train].name;
+    if (low < .45 && find("rest")) return [find("rest"), "你血快沒了。去躺一下，不丟臉。"];
+    if (low < .4 && open.some(node => !FIGHTS.includes(node.type))) return [open.find(node => !FIGHTS.includes(node.type)), "你現在站都站不穩，挑不用打的。"];
+    if (run.gold >= 170 && find("shop")) return [find("shop"), "錢放著不會變強，去買東西。"];
+    if (low > .75 && run.visited.length > 6 && find("elite")) return [find("elite"), "你現在很能打，去搶遺物！"];
+    if (train && wants(train)) return [train, `你想變身，就先把${name}練起來。`];
+    if (find("drill") && low > .5) return [find("drill"), "特訓不用打，能力白白拿。"];
+    return train ? [train, "先打一場，順便拿新牌。"] : [open[0], "閉著眼睛選這個就對了。"];
+  }
+  const railOf = () => { const now = run.at ? nodeOf(run.at).row + 1 : 0; return `<ol class="rail" aria-label="第 ${now + 1} 站，共 16 站">${Array.from({ length: BOSS_ROW }, (_, i) => `<li class="${i < now ? "past" : i === now ? "now" : ""} ${i === 8 ? "gift" : i === 14 ? "bed" : ""}">${i === 8 ? icon("chest") : i === 14 ? icon("rest") : i === now ? "" : ""}</li>`).join("")}<li class="end ${now === BOSS_ROW ? "now" : ""}">${facePic(bossOf().id)}</li></ol>`; };
+  function mapPage() {
+    const open = openNodes().map(nodeOf), advice = adviceOf(open), row = open[0]?.row ?? 0, title = open[0]?.type === "boss" ? "魔王在等你" : open.length === 1 ? "下一站" : "下一站去哪？";
+    save();
+    return `<div class="route act${run.act}">${globalThis.HeroMakerScenery.stage(run.act)}<div class="route-hero"></div>${formStrip()}
+      <header><small>第 ${run.act} 幕　${ACTS[run.act - 1].name}</small><h2>${title}</h2></header>
+      <div class="stops n${open.length}">${open.map((node, i) => { const info = stopInfo(node), good = advice?.[0] === node; return `<button type="button" class="stop ${node.type} ${info.hot ? "hot" : ""} ${good ? "good" : ""}" data-act="node" data-id="${node.id}" style="--c:${info.color};--i:${i}"><span class="stop-pic">${info.pic}<em>${info.tag}</em></span><strong>${info.title}</strong><small>${info.sub}</small><ul>${info.list}</ul>${good ? '<i class="tip-mark">推薦</i>' : ""}</button>`; }).join("")}</div>
+      ${advice ? `<div class="route-tip">${bust("knee")}<q><b>鐵膝蓋</b>${advice[1]}</q></div>` : ""}
+      <footer>${railOf()}<button type="button" class="quiet" data-act="mapview">看整條路</button></footer></div>`;
+  }
+  // 整條路：一站一欄，不用捲
+  function wholeMap() {
+    const open = new Set(openNodes()), now = run.at ? nodeOf(run.at).row + 1 : 0, rows = Array.from({ length: BOSS_ROW }, (_, row) => run.map.nodes.filter(node => node.row === row));
+    return `<header><h2>第 ${run.act} 幕　${ACTS[run.act - 1].name}</h2><p>每一站選一個。走到最後就是魔王：${bossOf().name}。</p></header><div class="whole"><div class="lanes">${rows.map((list, row) => `<div class="lane ${row < now ? "past" : row === now ? "now" : ""}"><b>${row + 1}</b>${list.map(node => `<span class="spot ${node.type} ${run.visited.includes(node.id) ? "done" : ""} ${open.has(node.id) ? "open" : ""}" data-tip="<b>${node.type === "train" ? `練${GROWTH[node.train].name}` : NODE[node.type][0]}</b>${NODE[node.type][1]}">${icon(node.type === "train" ? node.train : node.type)}</span>`).join("")}</div>`).join("")}<div class="lane last"><span class="boss-face">${facePic(bossOf().id)}</span></div></div>
+      <ul class="keys"><li class="fight">${icon("train")}五項能力＝練能力，要打</li><li class="fight">${icon("elite")}菁英，很難打</li>${["story", "drill", "rest", "shop", "chest"].map(key => `<li>${icon(key)}${NODE[key][0]}</li>`).join("")}</ul></div>`;
   }
 
   // ── 疊在上面的一層：牌組、挑牌、升級、合成、突破 ──
@@ -902,7 +960,7 @@
   const SHEETS = {
     deck: () => `<header><h2>牌組（${run.deck.length}）</h2><div class="mine">${schoolChips(run.deck)}</div><button type="button" class="quiet" data-act="toggle-up">${showUp ? "查看原本" : "查看升級"}</button></header>${showUp ? `<div class="deck-grid">${run.deck.map(id => big(engine.canUpgrade(id) ? `${id}_up` : id)).join("")}</div>` : deckGrid("")}`,
     grow: () => `<header><h2>成長表</h2><p>練到 3、7、12 時突破。${run.dream ? "打倒魔王，變身進度 +3。" : ""}</p></header>${run.dream ? `<div class="form-row" style="--c:${FORMS[run.dream].color}">${FORMS[run.dream].stages.map((stage, i) => stage ? `<section class="${run.stage >= i ? "got" : ""} ${run.stage === i ? "now" : ""}">${figure(run.dream, i, run.stage !== i)}<div><h3>${run.stage >= i ? stage.name : "？？？"}</h3><small>${FORMS[run.dream].keys.map(key => `${icon(key)}${GROWTH[key].name}`).join("＋")} ${stage.need ? `共 ${stage.need}` : "開始"}</small><ul>${powerList(stage.powers)}</ul>${stage.card ? `<em>專屬牌：${card(stage.card).name}</em>` : ""}${run.stage >= i ? `<button type="button" class="see" data-act="demo" data-id="${run.dream}" data-stage="${i}">看他示範</button>` : ""}</div></section>` : "").join("")}</div>` : ""}<div class="grow-big">${KINDS.map(key => { const info = GROWTH[key], n = run.grow[key]; return `<section style="--c:${info.color}"><h3>${icon(key)}${info.name}<b>${n}</b></h3><ol>${info.steps.map(([step, name, text]) => `<li class="${n >= step ? "got" : ""}"><b>${step}</b><strong>${name}</strong><span>${text}</span></li>`).join("")}</ol></section>`; }).join("")}</div>${run.relics.length ? `<h3>遺物</h3><ul class="relic-list">${run.relics.map(id => `<li>${icon(id)}<span><b>${RELICS[id].name}</b>${cardFx.wordy(RELICS[id].text)}<i>${RELICS[id].joke}</i></span></li>`).join("")}</ul>` : ""}`,
-    map: () => mapPage(true),
+    map: () => wholeMap(),
     pile: () => { const list = sheet.which === "draw" ? [...b.draw].sort((p, q) => p.id.localeCompare(q.id)) : sheet.which === "gone" ? b.gone : b.disc; return `<header><h2>${{ draw: "抽牌堆", disc: "棄牌堆", gone: "消耗堆" }[sheet.which]}（${list.length}）</h2><p>${{ draw: "這裡的順序不是抽牌順序。", disc: "抽牌堆抽完時，棄牌堆會洗回去。", gone: "消耗的牌在這場戰鬥不會再出現。" }[sheet.which]}</p></header><div class="deck-grid">${list.map(item => big(item.id)).join("")}</div>`; },
     upgrade: () => `<header><h2>選擇一張牌升級</h2></header>${deckGrid("up-pick", engine.canUpgrade)}`,
     compare: () => { const id = run.deck[sheet.index]; return `<div class="compare"><div class="side">${big(id)}</div><div class="mid"><i class="arrow"></i><button type="button" class="go" data-act="up-go">確認升級</button><button type="button" class="quiet" data-act="up-back">返回</button></div><div class="side after">${big(`${id}_up`)}${card(id).cost !== card(`${id}_up`).cost ? `<em>能量 ${card(id).cost} → ${card(`${id}_up`).cost}</em>` : ""}</div></div>`; },
@@ -925,7 +983,7 @@
     breakup: () => { const { key, step } = sheet, [, name, text] = GROWTH[key].steps.find(([n]) => n === step); return `<div class="breakup" style="--c:${GROWTH[key].color}"><div class="break-hero">${bust("hero", "grin")}</div><div><small>${icon(key)}${GROWTH[key].name} ${step} 突破！</small><h2>${name}</h2><p>${text}</p><button type="button" class="go" data-act="break-ok">太強了</button></div></div>`; },
   };
   const CLOSABLE = ["deck", "grow", "map", "pile", "upgrade", "remove", "fuse"];
-  function openSheet(value) { sheet = value; drawSheet(); sheetBox.scrollTop = 0; if (sheet?.mode === "map") showSpot(sheetBox); }
+  function openSheet(value) { sheet = value; drawSheet(); sheetBox.scrollTop = 0; }
   // ── 會動的英雄 ──（選目標、變身畫面；離開就收掉，畫布不會越積越多）
   const theatre = globalThis.HeroMakerDemo.create({ sfx, engine, calm });
   let cast = null;
@@ -977,6 +1035,7 @@
     const fight = run.screen === "fight";
     tipBox.hidden = true; armed = -1;
     battleBox.hidden = !fight;
+    if (fight && battleBox.dataset.set !== String(run.act)) { battleBox.dataset.set = run.act; battleBox.querySelector(".hm-sky").innerHTML = globalThis.HeroMakerScenery.wall(run.act); battleBox.querySelector(".hm-floor").innerHTML = globalThis.HeroMakerScenery.floor(run.act); }
     screenBox.hidden = fight;
     drawTop(); drawSheet(); stageOn();
     if (fight) { void openBattle(fresh); return; }
@@ -985,7 +1044,7 @@
     screenBox.innerHTML = SCREENS[run.screen]();
     screenBox.scrollTop = 0; sweepLive();
     if (run.screen === "dream") void goLive(screenBox.querySelector(".dream-row"), Object.keys(FORMS).map(key => lookAs(key, 3, true)), { quiet: true, turns: [.42, .3], tall: 3.35, floor: .17, shift: [.09, .1] });
-    if (run.screen === "map") showSpot(screenBox);
+    if (run.screen === "map" && run.dream) void goLive(screenBox.querySelector(".route-hero"), [lookAs(run.dream, run.stage)], { turns: [.4], tall: 3.7, floor: .16, shift: [0] });
     if (run.screen === "scene") typeLine();
     cardFx.dress(heroLook, true);
   }
@@ -1041,7 +1100,7 @@
     if (!["potion", "drink", "toss"].includes(act) && armed >= 0) { armed = -1; drawTop(); }
     const toggle = mode => { if (sheet && !CLOSABLE.includes(sheet.mode) || sheet?.must) return; sfx("click"); openSheet(sheet?.mode === mode ? null : { mode }); };
     if (act === "deck" || act === "grow") toggle(act);
-    else if (act === "mapview") { if (run.screen !== "map" || sheet) toggle("map"); }
+    else if (act === "mapview") toggle("map");
     else if (act === "toggle-up") { showUp = !showUp; sfx("click"); drawSheet(); }
     else if (act === "pile") { if (b && !playing) { sfx("click"); openSheet({ mode: "pile", which: id }); } }
     else if (act === "sheet-close") { sfx("click"); openSheet(null); }
@@ -1067,7 +1126,10 @@
       for (const key of FORMS[id].keys) gainGrow(key, 1);
       save(); render(); nextBreak();
     }
-    else if (act === "school") { button.classList.add("slam"); sfx("hammer", 2); sfx("crit"); screenBox.inert = true; await wait(calm() ? 60 : 480); screenBox.inert = false; run.school = id; run.deck = engine.starter(id); gainGrow(SCHOOLS[id].grow, 1); if (run.heat >= 3) run.hp = Math.max(1, run.hp - 10); note(`選擇${SCHOOLS[id].name}`); play("a1open", "map"); }
+    else if (act === "school") { button.classList.add("slam"); sfx("hammer", 2); sfx("crit"); screenBox.inert = true; await wait(calm() ? 60 : 480); screenBox.inert = false; run.school = id; run.deck = engine.starter(id); gainGrow(SCHOOLS[id].grow, 1); if (run.heat >= 3) run.hp = Math.max(1, run.hp - 10); note(`選擇${SCHOOLS[id].name}`); play("a1open", "teach"); }
+    else if (act === "lesson-ok") { sfx("click"); nextStep(); teachOn(); save(); }
+    else if (act === "lesson-next") { sfx("click"); if (run.lesson.n >= lessonList().length - 1) endLessons(); else { run.lesson.n += 1; run.lesson.step = 0; openLesson(); } }
+    else if (act === "lesson-skip") { sfx("click"); endLessons(); }
     else if (act === "node") { if (!nextBreak()) void walk(id); }        // 還有沒看完的變身或突破，先演完再走
     else if (act === "loot") {
       const row = run.loot.rows[index];

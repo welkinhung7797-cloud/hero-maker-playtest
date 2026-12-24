@@ -136,17 +136,6 @@
       </div>
       <div class="hall-hero creator-hero" id="creatorHero"></div>
     </section>
-    <section class="meta-screen settings-screen" id="introScreen" hidden>
-      <div class="settings-card intro-card">
-        <h2>三件事就能開始</h2>
-        <ol>
-          <li><b>在地圖上選路</b>，往上走 15 層，最後面對魔王。</li>
-          <li><b>訓練讓你成長</b>。力氣、速度、體格、腦袋、魅力，練到 3、7、12 就會突破。</li>
-          <li><b>對手頭上寫著下一招</b>。該格擋就格擋，能攻擊就攻擊。</li>
-        </ol>
-        <div class="title-actions"><button id="introClose" type="button" class="primary">出發</button></div>
-      </div>
-    </section>
     <section class="meta-screen settings-screen" id="settingsScreen" hidden>
       <div class="settings-card">
         <h2>設定</h2>
@@ -166,7 +155,7 @@
     </section>`;
   frame.append(layer);
   const $ = selector => layer.querySelector(selector);
-  const screens = { title: $("#titleScreen"), hall: $("#hallScreen"), graduate: $("#graduateScreen"), settings: $("#settingsScreen"), intro: $("#introScreen"), creator: $("#creatorScreen"),
+  const screens = { title: $("#titleScreen"), hall: $("#hallScreen"), graduate: $("#graduateScreen"), settings: $("#settingsScreen"), creator: $("#creatorScreen"),
     duel: $("#duelScreen"), codex: $("#codexScreen") };
   let stageModule = null;
   const viewers = {};
@@ -629,11 +618,8 @@
   const enterGame = () => { if (isFreshHero()) void showCreator(); else show(null); };
   $("#creatorConfirm").addEventListener("click", () => { sfx("train"); announceBase(); show(null); });
   $("#titleStart").addEventListener("click", () => {
-    sfx("click");
-    if (data.seenIntro) { enterGame(); return; }
-    show("intro");
+    sfx("click"); enterGame();
   });
-  $("#introClose").addEventListener("click", () => { sfx("click"); data.seenIntro = true; persist(); enterGame(); });
   $("#titleHall").addEventListener("click", () => { sfx("click"); void showHall(); });
   $("#titleSettings").addEventListener("click", () => { sfx("click"); openSettings("title"); });
   $("#titleQuit").addEventListener("click", quit);

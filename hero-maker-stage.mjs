@@ -287,7 +287,7 @@ export function mountBattleArena(viewport, heroAppearance, { sound = null, room 
     const root = unit.avatar.root;
     root.position.set(x, y, unit.side * -0.2 - (unit.depth ?? 0));
     root.scale.set(unit.size * (1 - press * .55), unit.size * (1 + press), unit.size * (1 - press * .55));
-    root.rotation.set(0, unit.avatar.flat ? 0 : -unit.side * 0.95, lean * (unit.avatar.flat ? 1 : .8));
+    root.rotation.set(0, unit.avatar.flat ? 0 : -unit.side * (unit !== hero && unit.parts?.physique?.cast ? .62 : .95), lean * (unit.avatar.flat ? 1 : .8));
     unit.avatar.tint?.(unit.frozen ? "#8fd2ff" : "#ffffff");
     if (unit.frozen) {                                         // 結凍：動作停在這一格，只剩發抖
       root.position.x += Math.sin(time * 70) * 0.012;
@@ -335,7 +335,7 @@ export function mountBattleArena(viewport, heroAppearance, { sound = null, room 
     setEnemies(list) {
       hero.home = HERO_HOME[list.length - 1]; hero.goal = null;
       foes = list.map(({ parts, palette = 0, size: scale = 1, art, flip }, slot) => {
-        const foe = enemyAt(slot, palette % VILLAIN_PALETTES.length, art, list.length, flip);
+        const foe = enemyAt(slot, parts?.physique?.cast ? null : palette % VILLAIN_PALETTES.length, art, list.length, flip);
         Object.assign(foe, { parts, size: scale, home: FOE_HOME[list.length - 1][slot], depth: list.length > 1 ? slot % 2 * 0.8 : 0, state: "idle", frozen: 0, fade: 0, near: 0, hold: 0, fly: 0 });
         foe.avatar.root.visible = true;
         foe.avatar.update(parts, 0, 0, "idle");

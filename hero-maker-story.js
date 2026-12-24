@@ -2,18 +2,18 @@
 // 事件的效果寫成資料（fx），畫面上的說明文字由它自動產生，所以寫的和做的一定一樣。
 (() => {
   "use strict";
-  // look：3D 頭像的外觀；art：直接用圖；pet：手畫的角色
+  // 長相在 hero-maker-cast.mjs，用同一個代號
   const CAST = {
-    boss: { name: "錢所長", role: "英雄製造所所長", color: "#ffcf1f", suit: ["#6b1a2a", "#f2b51d", "#f4f1e8", "star"], hair: "bald", belly: .9, muscle: .1, body: "male", extras: ["specs", "stache"] },
-    auntie: { name: "福利社阿姨", role: "打菜三十年", color: "#ff9fb0", suit: ["#e0457e", "#f4f1e8", "#1b1a22", "diamond"], hair: "buns", belly: .6, muscle: .5, body: "female", extras: ["scarf"] },
-    knee: { name: "鐵膝蓋", role: "退休英雄", color: "#c9d3df", suit: ["#8e98a8", "#1d2a5c", "#f4f1e8", "chevron"], hair: "slick", belly: .5, muscle: .8, body: "male", extras: ["beard"] },
-    rival: { name: "完美學長", role: "去年第一名", color: "#9ce1ff", suit: ["#f4f1e8", "#14a5b5", "#1b1a22", "bolt"], hair: "long", belly: 0, muscle: .6, body: "male" },
-    overtime: { name: "加班怪人", role: "怪人集團約聘", color: "#b7d77a", palette: 0, hair: "slick", belly: .3, muscle: .1, body: "male" },
-    president: { name: "怪人總裁", role: "怪人集團", color: "#c9a4e8", palette: 1, hair: "spiky", belly: .2, muscle: .7, body: "male" },
-    inspector: { name: "火鍋店督導", role: "怪人集團展店部", color: "#f08a6a", palette: 2, hair: "bald", belly: 1, muscle: .3, body: "male" },
-    scale: { name: "體重計君", role: "人工智慧（據說）", color: "#bcd1ff", pet: "scale" },
-    cat: { name: "辦公室的貓", role: "真正的老闆", color: "#ffb35c", pet: "cat" },
-    hero: { name: "你", role: "新人", color: "#ff8d86", me: true },
+    boss: { name: "錢所長", role: "英雄製造所所長", color: "#ffcf1f" },
+    auntie: { name: "福利社阿姨", role: "打菜三十年", color: "#ff9fb0" },
+    knee: { name: "鐵膝蓋", role: "退休英雄", color: "#c9d3df" },
+    rival: { name: "完美學長", role: "去年第一名", color: "#9ce1ff" },
+    overtime: { name: "加班怪人", role: "怪人集團約聘", color: "#b7d77a" },
+    president: { name: "怪人總裁", role: "怪人集團", color: "#c9a4e8" },
+    inspector: { name: "火鍋店督導", role: "怪人集團展店部", color: "#f08a6a" },
+    scale: { name: "體重計君", role: "人工智慧（據說）", color: "#bcd1ff" },
+    cat: { name: "辦公室的貓", role: "真正的老闆", color: "#ffb35c" },
+    hero: { name: "你", role: "新人", color: "#ff8d86" },
   };
 
   // ── 主線：[誰, 說什麼, 表情]；表情 yell 大叫、ouch 受不了、grin 得意 ──

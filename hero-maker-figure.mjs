@@ -1,5 +1,6 @@
 // Q 版公仔：讀烤好的零件，配上軟膠／金屬材質，照骨架擺姿勢。造型在 tools/sculpt-figures.mjs
 import * as THREE from "three";
+import { CAST, drawCastFace } from "./hero-maker-cast.mjs";
 const INK = "#15101c", V = (x, y, z) => new THREE.Vector3(x, y, z), LOW = { fur: [.62, .56, .74], face: [.86, .66, .66], skin: [.72, .5, .54] };
 
 // 材質：把「一顆打好光的球」畫成貼圖，每個方向該多亮都固定，才有公仔那種乾淨的反光
@@ -33,6 +34,7 @@ const LOOK = {
   blade: { dark: "#8b99b8", mid: "#e6eef8", light: "#ffffff", rim: "#ffffff", spot: .6, metal: .35 }, tone: { dark: "#dcaea6", mid: "#ffffff", light: "#ffffff", spot: .12 },
   steel: { dark: "#5a6684", mid: "#cbd6e6", light: "#ffffff", rim: "#f0f8ff", spot: 1, metal: .92 }, silver: { dark: "#4a5470", mid: "#a9b6cc", light: "#eaf2ff", rim: "#dcecff", spot: .8, metal: .8 },
   white: { dark: "#9aa0c0", mid: "#f3f1ec", light: "#ffffff", rim: "#cfe8ff", spot: 1, metal: .42 }, cobalt: { dark: "#0c2280", mid: "#1f55e0", light: "#6ea2ff", rim: "#7fd8ff", spot: 1, metal: .5 },
+  leaf: { dark: "#1f6a2c", mid: "#4fb84a", light: "#9be07a", spot: .3 }, glassy: { dark: "#7ac8e8", mid: "#d6f4ff", light: "#ffffff", rim: "#ffffff", spot: 1 },
   gold: { dark: "#9a5a08", mid: "#ffba1c", light: "#fff0a0", rim: "#fff6c8", spot: 1, metal: .8 }, dark: { dark: "#0d1020", mid: "#2a3048", light: "#56607f", rim: "#7f9ac8", spot: .6, metal: .5 },
 };
 let mats = null, ink = null, lib = null;
@@ -78,8 +80,11 @@ export function createFigure(parent, head) {
   const kits = {}, face = document.createElement("canvas"); face.width = face.height = FACE;
   const texture = new THREE.CanvasTexture(face); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 4;
   const skin = new THREE.MeshMatcapMaterial({ matcap: mats.tone.matcap, map: texture }); shadeWith(skin, "face");
+  // 配角的顏色槽：每個人自己一套
+  const dyes = new Map(), dye = (kit, slot) => { const key = kit + slot; if (!dyes.has(key)) { const m = new THREE.MeshMatcapMaterial({ matcap: toneOf(CAST[kit][{ hero: "hair" }[slot] ?? slot], slot === "skin" ? "skin" : "hero") }); shadeWith(m, slot === "skin" ? "skin" : "hero"); dyes.set(key, m); } return dyes.get(key); };
   function build(kit) {
-    const make = (seg, side) => { const g = new THREE.Group(); for (const part of lib) if (part.seg === seg && part.kits.includes(kit)) { const mesh = new THREE.Mesh(part.geometry, part.mat === "face" ? skin : own[part.mat] ?? mats[part.mat]); mesh.name = part.id; mesh.frustumCulled = false; g.add(mesh); if (!NO_INK.includes(part.mat)) { const line = new THREE.Mesh(part.geometry, ink); line.name = "ink"; line.frustumCulled = false; mesh.add(line); } } g.userData.side = side; g.matrixAutoUpdate = false; g.visible = false; return g; };
+    const spec = CAST[kit], paint = slot => slot === "face" ? skin : spec && ["hero", "skin", "a", "b", "c", "d"].includes(slot) ? dye(kit, slot) : own[slot] ?? mats[slot];
+    const make = (seg, side) => { const g = new THREE.Group(); for (const part of lib) if (part.seg === seg && (spec ? spec.pieces.has(part.id) && part.kits[0] === `one-${part.id}` && [null, side].includes(spec.pieces.get(part.id).side) : part.kits.includes(kit))) { const mesh = new THREE.Mesh(part.geometry, paint(spec?.pieces.get(part.id).mat ?? part.mat)); mesh.name = part.id; mesh.frustumCulled = false; g.add(mesh); if (!NO_INK.includes(part.mat)) { const line = new THREE.Mesh(part.geometry, ink); line.name = "ink"; line.frustumCulled = false; mesh.add(line); } } g.userData.side = side; g.matrixAutoUpdate = false; g.visible = false; return g; };
     const set = { head: make("head"), eyes: make("eyes"), torso: make("torso"), core: make("core"), belly: make("belly"), ears: Object.fromEntries(["human", "wolf", "cat", "rabbit"].map(id => [id, make(id)])) };
     for (const g of Object.values(set.ears)) { set.head.add(g); g.matrixAutoUpdate = true; }
     head.add(set.head); set.head.add(set.eyes); set.eyes.visible = true; parent.add(set.torso); set.torso.add(set.core); set.core.visible = true; parent.add(set.belly);
@@ -99,7 +104,7 @@ export function createFigure(parent, head) {
     hide(); const set = kits[id] ??= build(id), turn = (name, v) => v.applyQuaternion(turnOf(name)), len = (a, b, base) => Math.min(1.35, Math.max(.82, a.distanceTo(b) / (base * S)));
     if (look.key !== tint.key) { tint = look; faceKey = ""; own.hero.matcap = toneOf(look.hair, "hero"); own.skin.matcap = toneOf(look.skin, "skin"); }
     for (const [name, g] of Object.entries(set.ears)) g.visible = name === (look.species ?? "human");
-    const key = `${id}|${mood}|${blink}`; if (key !== faceKey && id !== "mech3" && id !== "mech1") { faceKey = key; drawFigureFace(face.getContext("2d"), id, mood, blink, look); texture.needsUpdate = true; }
+    const key = `${id}|${mood}|${blink}`; if (key !== faceKey && id !== "mech3" && id !== "mech1") { faceKey = key; CAST[id] ? drawCastFace(face.getContext("2d"), id, mood, blink, FACE, blendHex) : drawFigureFace(face.getContext("2d"), id, mood, blink, look); texture.needsUpdate = true; }
     const hips = at("pelvis"), spine = at("neck_01").sub(hips).normalize(), ahead = turn("spine_03", V(0, 0, 1)), breath = 1 + .012 * Math.sin(time * 2.6), plump = 1 + .22 * (shape.belly ?? 0);
     put(set.torso, hips, spine, ahead, 1, S * shape.chest * breath, S, S * shape.depth * breath * plump);
     const beat = 1 + .1 * Math.sin(time * 5) + (firing ? .25 : 0); set.core.scale.setScalar(beat); set.core.position.set(0, .3 * (1 - beat), .225 * (1 - beat)); set.core.visible = true;

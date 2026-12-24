@@ -190,9 +190,4 @@
 .creator-row .segmented button:last-child { border-radius: 0 .4cqw .4cqw 0; border-right: .16cqw solid #10131d; }
 .creator-card .title-actions { width: 100%; margin-top: 1.6cqw; }
 .creator-hero { left: 48%; inset-block: 2% 2%; }
-.intro-card { width: 54cqw; }
-.intro-card ol { margin: 0; padding-left: 1.6em; font-size: max(14px, 1.25cqw); line-height: 1.55; }
-.intro-card li { margin-bottom: .7cqw; }
-.intro-card b { color: #c22a22; }
-.intro-card .title-actions { display: flex; }
 .settings-note { min-height: 1.4em; margin: 1cqw 0 0; font-size: max(12px, .95cqw); color: #b3261e; font-weight: 700; }

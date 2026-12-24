@@ -184,6 +184,7 @@
     bento: F("七層便當塔", "吃不完要寫悔過書喔。", "i:bento_tower", [48, 54], [["再加一層", { r: 3 }], ["飯粒噴射", { a: 6 }]]),
     flashcard: F("單字卡發射機", "請問 abandon 是什麼意思？對，放棄。", "m:flashcard", [40, 44], [["連發單字", { a: 3, t: 3 }], ["突襲小考", { a: 6, j: 1 }], ["聽寫", { a: 5, k: 1 }]]),
     mirror: F("毒舌魔鏡", "魔鏡魔鏡，誰最帥？反正不是你。", "m:mirror_room", [45, 49], [["嫌你髮型", { v: 2 }], ["照妖", { a: 9 }], ["一聲長嘆", { k: 1, b: 7 }]]),
+    dummy: F("教學沙包", "請、請溫柔一點……", "m:sandbag", [40, 40], [["鐵鍊甩尾", { a: 10 }], ["喘口氣", { w: 1 }]]),
     minibag: F("小沙包", "我爸是沙包阿紅！", "i:punch_bag", [24, 28], [["撞你膝蓋", { a: 6 }], ["抱大腿", { a: 3, k: 1 }]], { curl: 6 }),
     tire: F("滾來滾去的輪胎", "別急，我轉一圈就回來。", "i:tire_flip", [60, 66], [["輾過去", { a: 12 }], ["原地空轉", { b: 8, s: 1 }], ["甩泥巴", { a: 7, f: 1 }]]),
     bootL: F("彈簧鞋左腳", "左右左！", "i:spring_boots", [28, 32], [["亂跳", { a: 7 }], ["互相打氣", { S: 1 }]]),
@@ -195,38 +196,38 @@
     book: F("自動翻頁機", "今天看完三百頁就好。", "m:page_flipper", [62, 66], [["灰塵攻擊", { k: 2, a: 4 }], ["狂翻", { a: 3, t: 4 }], ["闔上夾手", { a: 14 }]]),
     chess: F("快棋鐘", "滴答。滴答。你在想什麼？快點。", "i:speed_chess", [54, 58], [["催催催", { a: 7, j: 1 }], ["將軍", { a: 13 }], ["悔棋", { b: 12 }]]),
     photo: F("網美攝影棚", "下巴收一點，再收，收到不見。", "m:photo_studio", [60, 64], [["閃光燈", { v: 2, a: 3 }], ["再笑一個", { a: 6, t: 2 }], ["修圖", { b: 10, s: 1 }]]),
-    knee: F("鐵膝蓋前輩", "想當年我一個膝蓋打十個！現在剩半個。", { look: 7, palette: 2 }, [84, 88], [["暖身", { a: 6 }], ["前輩飛膝", { a: 14 }], ["想當年", { a: 6, v: 2 }]], { elite: true, angry: 2 }),
+    knee: F("鐵膝蓋前輩", "想當年我一個膝蓋打十個！現在剩半個。", "c:knee", [84, 88], [["暖身", { a: 6 }], ["前輩飛膝", { a: 14 }], ["想當年", { a: 6, v: 2 }]], { elite: true, angry: 2 }),
     alarm: F("凌晨四點的鬧鐘", "zzz……（它也還沒醒）", "m:alarm_bell", [106, 111], [["賴床", { b: 8 }], ["賴床", { b: 8 }], ["鈴鈴鈴！", { a: 18 }], ["貪睡五分鐘", { a: 10, k: 1, f: 1 }], ["鈴鈴鈴！", { a: 18 }]], { elite: true }),
     freezer: F("負四十度冷凍庫", "進來涼一下，門會自己關。", "m:cold_room", [90, 96], [["冰錐", { a: 7, t: 2 }], ["寒氣", { f: 2, k: 1, b: 6 }], ["用力關門", { a: 16 }]], { elite: true, thorns: 1 }),
     exam1: F("期中體測機", "請脫鞋站上來。請誠實面對自己。", "m:final_exam", [240, 250], [["量體重", { a: 12 }], ["測肺活量", { a: 3, t: 5 }], ["測心跳", { a: 6, j: 2 }], ["計算總分中", { w: 1, b: 12 }], ["不及格！", { a: 30 }]], { boss: true, half: { say: "第二題組，開始。", s: 2, b: 20 } }),
-    manager: F("終極主管", "這位新人，週末有空吧？", { look: 3, palette: 2 }, [236, 244], [["績效面談", { v: 2, f: 2 }], ["責任制連打", { a: 5, t: 4 }], ["畫大餅", { s: 2, b: 14 }], ["深呼吸", { w: 1 }], ["責任制重拳", { a: 33 }]], { boss: true }),
-    buffet: F("吃到飽店長", "沒吃完加收費用，吃完我會哭。", { look: 6, palette: 2 }, [150, 156], [["上菜！", { S: 2 }], ["餐盤飛鏢", { a: 4, t: 3 }], ["限時九十分", { a: 13 }], ["續盤", { B: 8 }]], { boss: true }),
+    manager: F("終極主管", "這位新人，週末有空吧？", "c:manager", [236, 244], [["績效面談", { v: 2, f: 2 }], ["責任制連打", { a: 5, t: 4 }], ["畫大餅", { s: 2, b: 14 }], ["深呼吸", { w: 1 }], ["責任制重拳", { a: 33 }]], { boss: true }),
+    buffet: F("吃到飽店長", "沒吃完加收費用，吃完我會哭。", "c:buffet", [150, 156], [["上菜！", { S: 2 }], ["餐盤飛鏢", { a: 4, t: 3 }], ["限時九十分", { a: 13 }], ["續盤", { B: 8 }]], { boss: true }),
     dishA: F("炸雞桶", "我很油。", "i:ghost_pepper_wings", [32, 36], [["油花四濺", { a: 6 }], ["油膩", { a: 3, k: 1 }]]),
     dishB: F("果凍山", "ㄉㄨㄞ～", "i:rainbow_jelly", [32, 36], [["ㄉㄨㄞ一下", { a: 5, f: 1 }], ["ㄉㄨㄞ兩下", { a: 4, t: 2 }]]),
 
     // 第二幕：實習
     belt: F("包裝輸送帶", "火鍋料一分鐘六十包，加油。", "m:conveyor", [92, 98], [["加速", { s: 3 }], ["貨物來襲", { a: 6, t: 2 }], ["卡住了", { b: 12 }], ["紙箱崩塌", { a: 17 }]]),
-    overtime: F("加班怪人", "我不是壞人，我只是三天沒睡。", { look: 1, palette: 0 }, [88, 94], [["公事包衝撞", { a: 13 }], ["臨時會議", { a: 8, b: 8 }], ["臭咖啡潑灑", { a: 7, t: 2, k: 1 }]]),
+    overtime: F("加班怪人", "我不是壞人，我只是三天沒睡。", "c:overtime", [88, 94], [["公事包衝撞", { a: 13 }], ["臨時會議", { a: 8, b: 8 }], ["臭咖啡潑灑", { a: 7, t: 2, k: 1 }]]),
     wings: F("地獄辣雞翅", "廁所在左轉。", "i:ghost_pepper_wings", [46, 50], [["辣到冒煙", { a: 9 }], ["後勁很強", { a: 5, v: 2 }]]),
     hotpot: F("冒泡麻辣鍋", "咕嚕咕嚕。", "i:lava_hotpot", [50, 54], [["咕嚕", { S: 1, b: 5 }], ["潑出來了", { a: 11 }]]),
     truck: F("拋錨的卡車", "叭。（拖車說明天才會來）", "i:truck_pull", [120, 126], [["手煞車", { b: 16 }], ["滑下來了！", { a: 22 }], ["叭叭叭", { a: 5, t: 3 }]]),
     wall: F("不讓路的牆", "此路不通。真的不通。", "i:wall_headbutt", [104, 110], [["站著", { b: 14 }], ["掉一塊磚", { a: 15 }], ["倒向你", { a: 11, f: 2 }]], { thorns: 2 }),
-    forms: F("表單吞噬獸", "這格沒填，請重寫三百頁。", { look: 2, palette: 1 }, [100, 106], [["紅字退件", { a: 9, j: 1 }], ["無限複製", { a: 6, t: 3 }], ["補件通知", { k: 2, f: 2 }], ["蓋章重擊", { a: 20 }]]),
-    monitor: F("糾察隊員", "鞋帶！頭髮！名牌！", { look: 13, palette: 0, small: true }, [40, 44], [["吹哨子", { S: 2 }], ["記你一支", { a: 9 }], ["抄名字", { a: 6, j: 1 }]]),
-    courier: F("外送小哥", "你的餐到了！人也撞到了！", { look: 12, palette: 2, small: true }, [34, 38], [["飆車衝撞", { a: 10 }], ["催單", { s: 2 }], ["保溫箱連擊", { a: 4, t: 2 }]]),
+    forms: F("表單吞噬獸", "這格沒填，請重寫三百頁。", "c:forms", [100, 106], [["紅字退件", { a: 9, j: 1 }], ["無限複製", { a: 6, t: 3 }], ["補件通知", { k: 2, f: 2 }], ["蓋章重擊", { a: 20 }]]),
+    monitor: F("糾察隊員", "鞋帶！頭髮！名牌！", "c:monitor", [40, 44], [["吹哨子", { S: 2 }], ["記你一支", { a: 9 }], ["抄名字", { a: 6, j: 1 }]]),
+    courier: F("外送小哥", "你的餐到了！人也撞到了！", "c:courier", [34, 38], [["飆車衝撞", { a: 10 }], ["催單", { s: 2 }], ["保溫箱連擊", { a: 4, t: 2 }]]),
     paparazzi: F("八卦攝影隊", "英雄，請問你昨天吃了幾碗飯？", "m:photo_studio", [98, 104], [["閃光燈風暴", { v: 2, k: 1 }], ["追著拍", { a: 5, t: 4 }], ["斷章取義", { a: 18 }]]),
     jelly: F("巨無霸果凍山", "ㄉㄨㄞ～～～～", "i:rainbow_jelly", [126, 134], [["ㄉㄨㄞㄉㄨㄞ", { a: 6, t: 3 }], ["吸收", { b: 14, h: 8 }], ["整坨壓下來", { a: 21 }]], { curl: 14 }),
     thesis: F("寫不完的報告", "明天早上八點交。", "i:all_night_thesis", [96, 102], [["老師說還要改", { r: 3 }], ["字數不夠", { a: 8, j: 1 }], ["檔案沒存", { a: 13 }]]),
-    rival: F("完美學長", "不好意思，連擋住光的樣子都很完美。", { look: 10, palette: 3 }, [160, 168], [["撥瀏海", { s: 3, b: 10 }], ["優雅三連踢", { a: 7, t: 3 }], ["露齒一笑", { v: 2, k: 2 }], ["完美落地", { a: 24 }]], { elite: true, artifact: 1 }),
-    copier: F("影印機雙胞胎", "我們一模一樣！一模一樣！", { look: 15, palette: 3 }, [82, 88], [["雙面列印", { a: 7, t: 2 }], ["卡紙", { a: 10, j: 1 }], ["碳粉升級", { S: 2, b: 8 }]], { elite: true }),
-    trainer: F("健身房推銷員", "現在簽約送你三年！其實是綁你三年！", { look: 7, palette: 0 }, [164, 172], [["合約綑綁", { j: 2, f: 2 }], ["教練課連擊", { a: 9, t: 2 }], ["體脂嘲諷", { s: 2, v: 2 }], ["三年長約", { a: 25 }]], { elite: true, angry: 2 }),
-    prof: F("期末考教授", "這題上課講過。上學期講的。", { look: 8, palette: 3 }, [300, 312], [["隨堂抽考", { a: 9, t: 2, j: 1 }], ["紅筆突刺", { a: 20 }], ["調整配分", { s: 2, b: 16 }], ["翻考卷", { w: 1, j: 1 }], ["當掉重修", { a: 38 }]], { boss: true, clock: 12 }),
-    dean: F("教務主任", "全校都給我站好！包括我！", { look: 17, palette: 2 }, [228, 238], [["朝會訓話", { S: 2, b: 12 }], ["教鞭掃堂", { a: 9, t: 2 }], ["記大過", { a: 23 }], ["加強輔導", { B: 12, j: 1 }]], { boss: true }),
-    host: F("尾牙主持人", "下一位才藝表演！就決定是你了！", { look: 16, palette: 1 }, [290, 300], [["點名上台", { v: 2, f: 2 }], ["麥克風尖叫", { a: 5, t: 4 }], ["敬酒一輪", { a: 13, k: 1 }], ["氣氛炒熱", { s: 3 }], ["抽獎箱砸臉", { a: 30 }]], { boss: true, half: { say: "安可！安可！（沒有人喊）", s: 3, b: 24 } }),
+    rival: F("完美學長", "不好意思，連擋住光的樣子都很完美。", "c:rival", [160, 168], [["撥瀏海", { s: 3, b: 10 }], ["優雅三連踢", { a: 7, t: 3 }], ["露齒一笑", { v: 2, k: 2 }], ["完美落地", { a: 24 }]], { elite: true, artifact: 1 }),
+    copier: F("影印機雙胞胎", "我們一模一樣！一模一樣！", "c:copier", [82, 88], [["雙面列印", { a: 7, t: 2 }], ["卡紙", { a: 10, j: 1 }], ["碳粉升級", { S: 2, b: 8 }]], { elite: true }),
+    trainer: F("健身房推銷員", "現在簽約送你三年！其實是綁你三年！", "c:trainer", [164, 172], [["合約綑綁", { j: 2, f: 2 }], ["教練課連擊", { a: 9, t: 2 }], ["體脂嘲諷", { s: 2, v: 2 }], ["三年長約", { a: 25 }]], { elite: true, angry: 2 }),
+    prof: F("期末考教授", "這題上課講過。上學期講的。", "c:prof", [300, 312], [["隨堂抽考", { a: 9, t: 2, j: 1 }], ["紅筆突刺", { a: 20 }], ["調整配分", { s: 2, b: 16 }], ["翻考卷", { w: 1, j: 1 }], ["當掉重修", { a: 38 }]], { boss: true, clock: 12 }),
+    dean: F("教務主任", "全校都給我站好！包括我！", "c:dean", [228, 238], [["朝會訓話", { S: 2, b: 12 }], ["教鞭掃堂", { a: 9, t: 2 }], ["記大過", { a: 23 }], ["加強輔導", { B: 12, j: 1 }]], { boss: true }),
+    host: F("尾牙主持人", "下一位才藝表演！就決定是你了！", "c:host", [290, 300], [["點名上台", { v: 2, f: 2 }], ["麥克風尖叫", { a: 5, t: 4 }], ["敬酒一輪", { a: 13, k: 1 }], ["氣氛炒熱", { s: 3 }], ["抽獎箱砸臉", { a: 30 }]], { boss: true, half: { say: "安可！安可！（沒有人喊）", s: 3, b: 24 } }),
 
     // 第三幕：畢業考
     shoes: F("失控火箭鞋", "三、二、一……等一下，還沒綁鞋帶！", "i:rocket_shoes", [150, 158], [["點火", { r: 3 }], ["貼地飛行", { a: 14 }], ["撞天花板", { a: 9, t: 2 }]]),
-    guard: F("保全機器人", "請、出、示、證、件。", { look: 14, palette: 1, small: true }, [82, 88], [["舉起盾牌", { B: 12 }], ["電擊棒", { a: 14 }], ["搜身", { a: 7, t: 2 }]]),
+    guard: F("保全機器人", "請、出、示、證、件。", "c:guard", [82, 88], [["舉起盾牌", { B: 12 }], ["電擊棒", { a: 14 }], ["搜身", { a: 7, t: 2 }]]),
     jet: F("噴射背包", "安全帶？那是選配。", "i:jet_backpack", [176, 184], [["怠速", { b: 18, s: 2 }], ["低空掠過", { a: 10, t: 3 }], ["沒油了", { w: 1 }], ["又有油了", { a: 36 }]]),
     steak: F("隕石牛排", "五分熟，外面五分，裡面一千度。", "i:meteor_steak", [68, 74], [["鐵板燙手", { a: 14 }], ["油爆", { a: 6, t: 2 }]]),
     tower: F("蛋白粉高塔", "一天三匙，一匙一公斤。", "i:protein_tower", [66, 72], [["加粉", { S: 2 }], ["結塊砸頭", { a: 15 }]]),
@@ -237,11 +238,11 @@
     alarmA: F("第一個鬧鐘", "五點五十五分。", "m:alarm_bell", [84, 90], [["鈴！", { a: 13 }], ["貪睡", { b: 12 }]], { elite: true }),
     alarmB: F("第二個鬧鐘", "五點五十六分。", "m:alarm_bell", [84, 90], [["貪睡", { b: 12 }], ["鈴！", { a: 13 }]], { elite: true }),
     alarmC: F("第三個鬧鐘", "……你家到底有幾個？", "m:alarm_bell", [84, 90], [["互相吵醒", { S: 2 }], ["鈴鈴鈴！", { a: 5, t: 3 }]], { elite: true }),
-    landlord: F("房東大魔神", "房租漲了。你人在外面也漲。", { look: 9, palette: 1 }, [250, 262], [["半夜敲門", { a: 12, t: 2 }], ["漲租", { s: 4 }], ["押金沒收", { a: 18, j: 1 }], ["換鎖", { b: 24, f: 2 }], ["漲租重擊", { a: 34 }]], { elite: true, artifact: 2 }),
+    landlord: F("房東大魔神", "房租漲了。你人在外面也漲。", "c:landlord", [250, 262], [["半夜敲門", { a: 12, t: 2 }], ["漲租", { s: 4 }], ["押金沒收", { a: 18, j: 1 }], ["換鎖", { b: 24, f: 2 }], ["漲租重擊", { a: 34 }]], { elite: true, artifact: 2 }),
     zero: F("絕對零度庫", "冷靜一下。永久的那種。", "m:cold_room", [215, 225], [["冰錐雨", { a: 7, t: 4 }], ["急凍", { f: 2, k: 2, b: 20 }], ["雪崩", { a: 29 }]], { elite: true, thorns: 3 }),
     exam3: F("畢業大考機", "本機累積當掉 4,096 人。", "m:final_exam", [450, 465], [["是非題", { a: 14, t: 2 }], ["選擇題", { a: 24, v: 2 }], ["申論題", { a: 8, j: 2, b: 20 }], ["計算總分中", { w: 1, s: 3 }], ["退學！", { a: 46 }]], { boss: true, clock: 12, half: { say: "加考題：做人的道理。", s: 3, b: 30 } }),
-    chair: F("火鍋店督導", "這面牆打掉，那面也打掉，你也打掉。", { look: 18, palette: 0 }, [300, 312], [["量尺寸", { v: 2, f: 2 }], ["湯勺連打", { a: 5, t: 5 }], ["叫人來拆", { S: 3 }], ["整鍋端走", { a: 30 }], ["試營運", { B: 18 }]], { boss: true }),
-    president: F("怪人總裁", "三十五塊。你知道三十五塊的利息，滾了二十年是多少嗎？", { look: 10, palette: 1 }, [470, 485], [["討債", { a: 16, t: 2 }], ["複利計算", { s: 4, b: 18 }], ["裁員光線", { a: 8, t: 4 }], ["財報美化", { w: 1, b: 26 }], ["連本帶利", { a: 44 }]], { boss: true, artifact: 1, half: { say: "我也想當英雄啊！你以為我想賣火鍋嗎！", s: 4, h: 40 } }),
+    chair: F("火鍋店督導", "這面牆打掉，那面也打掉，你也打掉。", "c:inspector", [300, 312], [["量尺寸", { v: 2, f: 2 }], ["湯勺連打", { a: 5, t: 5 }], ["叫人來拆", { S: 3 }], ["整鍋端走", { a: 30 }], ["試營運", { B: 18 }]], { boss: true }),
+    president: F("怪人總裁", "三十五塊。你知道三十五塊的利息，滾了二十年是多少嗎？", "c:president", [470, 485], [["討債", { a: 16, t: 2 }], ["複利計算", { s: 4, b: 18 }], ["裁員光線", { a: 8, t: 4 }], ["財報美化", { w: 1, b: 26 }], ["連本帶利", { a: 44 }]], { boss: true, artifact: 1, half: { say: "我也想當英雄啊！你以為我想賣火鍋嗎！", s: 4, h: 40 } }),
   };
   // 每一場：[誰, 練到哪個能力]。easy＝每幕前三場訓練
   const G = (train, ...ids) => ({ train, ids });
@@ -604,38 +605,24 @@
   }
   const starter = school => [...Array(5).fill("shadow_boxing"), ...Array(4).fill("stretch_band"), ...SCHOOLS[school].kit];
 
-  // ── 地圖：一幕 15 層＋魔王，7 條直行走 6 次，路線不交叉 ──
-  const ROWS = 15, COLS = 7;
+  // ── 地圖：一幕 15 層＋魔王，全部三選一 ──
+  // 一幕 16 站，每一站三選一：一定有一個訓練，另外兩個不一樣。不管選哪個，下一站都是同樣三個，所以只要想「現在想要什麼」
+  const ROWS = 15, CHEST = 8;
   function buildMap() {
-    const at = new Map(), edges = Array.from({ length: ROWS }, () => []), id = (row, col) => `${row}-${col}`, dice = n => Math.floor(Math.random() * n);
-    const spot = (row, col) => { if (!at.has(id(row, col))) at.set(id(row, col), { id: id(row, col), row, col, type: "train", next: [], dx: Math.random() - .5, dy: Math.random() - .5 }); return at.get(id(row, col)); };
-    let first = -1;
-    for (let path = 0; path < 6; path++) {
-      let col = dice(COLS);
-      if (path === 1) while (col === first) col = dice(COLS);
-      if (!path) first = col;
-      for (let row = 0; row < ROWS - 1; row++) {
-        const node = spot(row, col), open = [col - 1, col, col + 1].filter(to => to >= 0 && to < COLS && !edges[row].some(([p, q]) => (p < col && q > to) || (p > col && q < to))), to = open.length ? open[dice(open.length)] : col;
-        if (!node.next.includes(id(row + 1, to))) { node.next.push(id(row + 1, to)); edges[row].push([col, to]); }
-        spot(row + 1, to); col = to;
-      }
+    const dice = n => Math.floor(Math.random() * n), mix = list => { for (let i = list.length - 1; i > 0; i--) { const j = dice(i + 1); [list[i], list[j]] = [list[j], list[i]]; } return list; }, kinds = Object.keys(GROWTH), nodes = [];
+    const free = Array.from({ length: ROWS - 2 }, (_, i) => i + 1).filter(row => row !== CHEST), rows = new Map(free.map(row => [row, []]));
+    // 難放的先放：菁英和休息處要第 6 站以後，同一種不連續兩站出現
+    for (const [type, count] of [["elite", 3], ["rest", 2], ["shop", 1], ["drill", 2], ["story", 8]]) for (let n = 0; n < count; n++) {
+      const fits = free.filter(row => rows.get(row).length < 2 && !rows.get(row).includes(type) && !(["elite", "rest"].includes(type) && row < 5) && !(type === "rest" && row === ROWS - 2) && (type === "story" || ![row - 1, row + 1].some(near => rows.get(near)?.includes(type))));
+      if (fits.length) rows.get(fits[dice(fits.length)]).push(type);
     }
-    const nodes = [...at.values()].sort((p, q) => p.row - q.row || p.col - q.col), parents = node => nodes.filter(one => one.next.includes(node.id));
-    const free = nodes.filter(node => ![0, 8, ROWS - 1].includes(node.row)), bag = [];
-    for (const [type, share] of [["story", .27], ["drill", .15], ["rest", .1], ["elite", .1], ["shop", .06]]) for (let i = Math.round(free.length * share); i > 0; i--) bag.push(type);
-    while (bag.length < free.length) bag.push("train");
-    for (let i = bag.length - 1; i > 0; i--) { const j = dice(i + 1); [bag[i], bag[j]] = [bag[j], bag[i]]; }
-    for (const node of nodes) node.type = node.row === 0 ? "train" : node.row === 8 ? "chest" : node.row === ROWS - 1 ? "rest" : null;
-    for (const node of free) {
-      const up = parents(node), kin = up.flatMap(one => one.next).map(one => at.get(one)?.type);
-      const fits = type => !(["elite", "rest"].includes(type) && node.row < 5) && !(type === "rest" && node.row === ROWS - 2) && !(["elite", "rest", "shop", "drill"].includes(type) && up.some(one => one.type === type)) && !(type !== "train" && kin.includes(type));
-      const pickAt = bag.findIndex(fits);
-      node.type = pickAt < 0 ? "train" : bag.splice(pickAt, 1)[0];
+    for (let row = 0; row < ROWS; row++) {
+      const list = row === CHEST ? ["chest"] : row === ROWS - 1 ? ["rest"] : mix(["train", ...(rows.get(row) ?? []), "train", "train"].slice(0, 3)), stats = mix([...kinds]);
+      list.forEach((type, i) => nodes.push({ id: `${row}-${i}`, row, col: list.length === 1 ? 1 : i, type, next: [], ...(type === "train" ? { train: stats.pop() } : {}) }));
     }
-    const kinds = Object.keys(GROWTH);
-    for (const node of nodes) { if (node.type === "train") node.train = kinds[dice(5)]; if (node.row === ROWS - 1) node.next = ["boss"]; }
-    nodes.push({ id: "boss", row: ROWS, col: 3, type: "boss", next: [], dx: 0, dy: 0 });
-    return { nodes };
+    nodes.push({ id: "boss", row: ROWS, col: 1, type: "boss", next: [] });
+    for (const node of nodes) node.next = nodes.filter(one => one.row === node.row + 1).map(one => one.id);
+    return { lanes: 3, nodes };
   }
 
   globalThis.HeroMakerEngine = Object.freeze({ SCHOOLS, FORMS, formSum, stageOf, TYPES, KEYWORDS, GROWTH, TUNE, needsAim, buildMap, shot, CARDS, COVERS, POWERS, FOES, ACTS, RELICS, POTIONS, HAND_MAX, CARD_IDS: BY_ID, card, canUpgrade, describe, start, play, endTurn, drink, preview, lockOf, intentOf, incoming, aimAt, wire, over, won,

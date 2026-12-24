@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { Worker, isMainThread, parentPort } from "node:worker_threads";
 import { cpus } from "node:os";
 import * as K from "./sculpt-kit.mjs";
+import cast from "./sculpt-cast.mjs";
 const { ell, ball, box, cap, turned, tube, poly, curve, front, frontX, plate, tuft, uni, both, cut, grow, mirror, move, spin, size, abs, max, min, hypot, sin, cos, PI, smax } = K;
 const parts = [], part = (id, seg, mat, kits, f, h = .02, more = {}) => parts.push({ id, seg, mat, kits: kits.split(" "), f, h, ...more });
 const band = (pts, w) => (x, y) => { let d = 1e9; for (let i = 0; i < pts.length - 1; i++) { const [a, b] = pts[i], [c, e] = pts[i + 1], dx = c - a, dy = e - b, t = K.clamp(((x - a) * dx + (y - b) * dy) / (dx * dx + dy * dy), 0, 1); d = min(d, hypot(x - a - dx * t, y - b - dy * t)); } return d - w; };
@@ -253,6 +254,9 @@ function blades(list, k) {
   part("soleGlow", "foot", "glow", "mech3 mech2", discY([0, -.138, .06], .062, .012, .008), .012);
 }
 
+// ════════ 配角 ════════
+cast(part, { discX, discY, discZ, slabY, band });
+
 // ════════ 烤 ════════（分給每個核心；有指定零件時只換掉那幾個）
 const box3 = f => { const lo = [9, 9, 9], hi = [-9, -9, -9], s = .05; for (let x = -1.1; x <= 1.1; x += s) for (let y = -.9; y <= 1.6; y += s) for (let z = -1.1; z <= 1.1; z += s) if (f(x, y, z) < s * .9) { lo[0] = min(lo[0], x); lo[1] = min(lo[1], y); lo[2] = min(lo[2], z); hi[0] = max(hi[0], x); hi[1] = max(hi[1], y); hi[2] = max(hi[2], z); } return [lo.map(v => v - s * .6), hi.map(v => v + s * .6)]; };
 const near = { eyes: "head", human: "head", wolf: "head", cat: "head", rabbit: "head", core: "torso", claw: "hand" }, frame = p => near[p.seg] ?? p.seg;
@@ -265,7 +269,7 @@ function bake(p, M) {
   const pos = new Float32Array(m.P.flat()), nor = new Float32Array(m.P.flatMap(v => m.grad(...v, .006).slice(0, 3)));
   const [idx] = M.simplifyWithAttributes(new Uint32Array(m.I), pos, 3, nor, 3, [.06, .06, .06], null, 60, p.err ?? .0022, ["ErrorAbsolute"]);
   m = K.compact({ P: m.P, I: [...idx], grad: m.grad });
-  const near2 = others[0].filter(o => others.every(list => list.includes(o))), all = (x, y, z) => { let d = p.f(x, y, z); for (const o of near2) d = min(d, o.f(x, y, z)); return d; };
+  const near2 = [...others[0].filter(o => others.every(list => list.includes(o))), ...parts.filter(o => p.with?.includes(o.id))], all = (x, y, z) => { let d = p.f(x, y, z); for (const o of near2) d = min(d, o.f(x, y, z)); return d; };
   const n = m.P.length, P16 = new Uint16Array(n * 3), N8 = new Int8Array(n * 4);
   m.P.forEach((v, i) => { const g = m.grad(...v, .006); for (let q = 0; q < 3; q++) { P16[i * 3 + q] = Math.round(K.clamp((v[q] - lo[q]) / (hi[q] - lo[q]), 0, 1) * 65535); N8[i * 4 + q] = Math.round(g[q] * 127); } N8[i * 4 + 3] = p.noShade ? 127 : Math.round(K.shade(all, v, g) * 127); });
   return { meta: { id: p.id, seg: p.seg, mat: p.mat, kits: p.kits, lo: lo.map(v => +v.toFixed(5)), hi: hi.map(v => +v.toFixed(5)), n, i: m.I.length }, data: [P16, N8, new Uint16Array(m.I)] };

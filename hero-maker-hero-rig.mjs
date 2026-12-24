@@ -5,6 +5,7 @@ import { makeHead, drawFace, toon, toonRamp, piece, GEO, INK, INK_FINE, HERO_PAL
 import { createCartoonFire, ELEMENT_FORMS } from "./hero-maker-cartoon-fire.mjs";
 import { shapeOf, clipFor, createGear, FORM_SUIT } from "./hero-maker-forms.mjs";
 import { preloadFigures, createFigure } from "./hero-maker-figure.mjs";
+import { CAST } from "./hero-maker-cast.mjs";
 
 const clamp = THREE.MathUtils.clamp;
 const MODEL = "./assets/models/quaternius/Superhero_Male_FullBody.gltf";
@@ -624,7 +625,7 @@ function createRigBody(options, bodyKey) {
     const feature = villain ? null : physique.face ?? null;
     const bodyScale = (raging ? 1.3 : shrunk ? 0.58 : 1) * (build.height ?? 1);
     let live = null;
-    const shape = heroForm ? shapeOf(heroForm, stage, physique.grow, base.body) : null, whole = shape ? shape.size ?? shape.height : bodyScale, toy = Boolean(shape);
+    const shape = heroForm ? physique.cast ? { ...shapeOf("none", 0), ...CAST[physique.cast].shape } : shapeOf(heroForm, stage, physique.grow, base.body) : null, whole = shape ? shape.size ?? shape.height : bodyScale, toy = Boolean(shape);
     model.visible = !toy;
     model.scale.setScalar(baseScale * whole);
     powerRoot.scale.setScalar(shrunk ? 0.58 : 1);
@@ -1164,7 +1165,7 @@ function createRigBody(options, bodyKey) {
 
     const limbs = !stage && !toy ? [] : sides.map(item => ({ ...item, shoulder: at(`upperarm_${item.side}`), tip: new THREE.Vector3(0, 1, 0).applyQuaternion(turns[`hand_${item.side}`]).lerp(item.along, 0.6).normalize() }));
     if (live) limbs.splice(0, 9, ...live.limbs);
-    if (toy) { figure ??= createFigure(powerRoot, powerRoot.add(figureHead) && figureHead); figure.update({ id: stage ? heroForm + stage : "kid", shape, size: whole, at, turnOf, sides: limbs, time, mood: look.mouth, blink, firing: attacking, claw: live ? options2.motion.claw : null, headTurn: live ? turnOf("Head") : null, look: { key: `${hairColor}${skinTone}${irisColor}${speciesId}`, hair: hairColor, skin: skinTone, iris: irisColor, species: speciesId }, bare: heroForm === "mech" && stage === 2 ? 0 : -1 }); }
+    if (toy) { figure ??= createFigure(powerRoot, powerRoot.add(figureHead) && figureHead); figure.update({ id: physique.cast ?? (stage ? heroForm + stage : "kid"), shape, size: whole, at, turnOf, sides: limbs, time, mood: look.mouth, blink, firing: attacking, claw: live ? options2.motion.claw : null, headTurn: live ? turnOf("Head") : null, look: { key: `${hairColor}${skinTone}${irisColor}${speciesId}`, hair: hairColor, skin: skinTone, iris: irisColor, species: speciesId }, bare: heroForm === "mech" && stage === 2 ? 0 : -1 }); }
     else figure?.hide();
     gear.update({ beam: options2.beam, form: heroForm, stage, shape, time, pose, mood: look.mouth, blink, scale: whole, sides: limbs, down: live && options2.motion.lie > .4, glow: live ? [options2.motion.fL, options2.motion.fR, options2.motion.fC] : null });
     bounds.makeEmpty();

@@ -3,7 +3,6 @@
 import * as THREE from "three";
 import { preloadRig, createRigHero } from "./hero-maker-hero-rig.mjs";
 import { createCartoonFire } from "./hero-maker-cartoon-fire.mjs";
-import { VILLAIN_PALETTES } from "./hero-maker-hero-cel.mjs";
 
 // 版面以 480×640 計算，實際輸出放大 SHARP 倍，手機大圖才不糊
 const W = 480, H = 640, SHARP = 1.5, INK = "#121016";
@@ -175,39 +174,23 @@ export function renderCover(element, appearance, effects, override = {}) {
 }
 
 // 角色頭像：同一套 3D 角色拍半身，去背加白邊；mood 決定動作和表情
-const MOODS = { "": ["idle", 0], yell: ["raise", .2], ouch: ["hurt", .3], grin: ["victory", .5] }, actors = new Map();
-// 2D 加上去的特徵：眼鏡、鬍子、頭巾；x、y 是臉中心，u 是一顆頭寬的十分之一
-const EXTRAS = {
-  specs(ctx, x, y, u) { ctx.lineWidth = u * .45; ctx.fillStyle = "rgba(255,255,255,.35)"; for (const side of [-1, 1]) { ctx.beginPath(); ctx.arc(x + side * u * 1.75, y - u * .1, u * 1.35, 0, 7); ctx.fill(); ctx.stroke(); } ctx.beginPath(); ctx.moveTo(x - u * .4, y - u * .1); ctx.lineTo(x + u * .4, y - u * .1); ctx.stroke(); },
-  stache(ctx, x, y, u) { ctx.lineWidth = u * .3; ctx.fillStyle = "#3a2a22"; ctx.beginPath(); ctx.moveTo(x, y + u * 1.7); ctx.bezierCurveTo(x + u, y + u, x + u * 2.4, y + u * 1.6, x + u * 3.2, y + u * 1); ctx.bezierCurveTo(x + u * 2.9, y + u * 3, x + u * .9, y + u * 3, x, y + u * 2.3); ctx.bezierCurveTo(x - u * .9, y + u * 3, x - u * 2.9, y + u * 3, x - u * 3.2, y + u * 1); ctx.bezierCurveTo(x - u * 2.4, y + u * 1.6, x - u, y + u, x, y + u * 1.7); ctx.fill(); ctx.stroke(); },
-  beard(ctx, x, y, u) { ctx.lineWidth = u * .35; ctx.fillStyle = "#e9e6dc"; ctx.beginPath(); ctx.moveTo(x - u * 3, y + u * .9); ctx.quadraticCurveTo(x, y + u * 2.1, x + u * 3, y + u * .9); ctx.lineTo(x + u * 2.7, y + u * 3.6); ctx.lineTo(x + u * 1.5, y + u * 3.7); ctx.lineTo(x + u * .9, y + u * 5.2); ctx.lineTo(x, y + u * 4.2); ctx.lineTo(x - u * .9, y + u * 5.2); ctx.lineTo(x - u * 1.5, y + u * 3.7); ctx.lineTo(x - u * 2.7, y + u * 3.6); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x - u * .9, y + u * 2.7); ctx.lineTo(x + u * .9, y + u * 2.7); ctx.stroke(); },
-  scarf(ctx, x, y, u) { ctx.lineWidth = u * .4; ctx.fillStyle = "#fffdf5"; ctx.beginPath(); ctx.moveTo(x - u * 4, y - u * 1.5); ctx.quadraticCurveTo(x, y - u * 3.1, x + u * 4, y - u * 1.5); ctx.quadraticCurveTo(x + u * 3.9, y - u * 5.4, x, y - u * 5.5); ctx.quadraticCurveTo(x - u * 3.9, y - u * 5.4, x - u * 4, y - u * 1.5); ctx.fill(); ctx.stroke(); ctx.fillStyle = "#e3262e"; for (const [dx, dy] of [[-2.3, -3], [0, -3.7], [2.3, -3], [-1.1, -4.6], [1.2, -4.6]]) { ctx.beginPath(); ctx.arc(x + dx * u, y + dy * u, u * .4, 0, 7); ctx.fill(); } },
-};
-export function renderBust(appearance, palette = null, mood = "", extras = []) {
+const MOODS = { "": ["idle", 0], yell: ["raise", .2], ouch: ["hurt", .3], grin: ["victory", .5] };
+export function renderBust(appearance, mood = "") {
   const { renderer, front, hero } = studio();
-  if (palette !== null && !actors.has(palette)) actors.set(palette, createRigHero({ palette: VILLAIN_PALETTES[palette] }));
-  const actor = palette === null ? hero : actors.get(palette), [pose, t] = MOODS[mood] ?? MOODS[""], camera = new THREE.PerspectiveCamera(30, W / H, .05, 60);
-  if (actor !== hero) { front.remove(hero.root); front.add(actor.root); }
-  actor.root.rotation.set(0, .35, 0);
-  for (let i = 0; i < 24; i += 1) actor.update(appearance, kit.clock + i / 60, 1 / 60, "idle");
-  for (let i = 0, count = Math.round(t * 60); i < count; i += 1) actor.update(appearance, kit.clock + 1 + i / 60, 1 / 60, pose);
-  actor.root.updateWorldMatrix(true, true);
-  const head = actor.bones.Head.getWorldPosition(new THREE.Vector3());
-  const toy = palette === null && appearance.physique?.form;             // 公仔頭大：站遠一點，頭髮和耳朵才不會切到
+  const [pose, t] = MOODS[mood] ?? MOODS[""], camera = new THREE.PerspectiveCamera(30, W / H, .05, 60);
+  hero.root.rotation.set(0, .35, 0);
+  for (let i = 0; i < 24; i += 1) hero.update(appearance, kit.clock + i / 60, 1 / 60, "idle");
+  for (let i = 0, count = Math.round(t * 60); i < count; i += 1) hero.update(appearance, kit.clock + 1 + i / 60, 1 / 60, pose);
+  hero.root.updateWorldMatrix(true, true);
+  const head = hero.bones.Head.getWorldPosition(new THREE.Vector3());
+  const toy = appearance.physique?.form;             // 公仔頭大：站遠一點，頭髮和耳朵才不會切到
   if (toy) { camera.position.set(.1, head.y + .3, 5.4); camera.lookAt(0, head.y + .12, 0); }
   else { camera.position.set(head.x + .1, head.y + .02, 3); camera.lookAt(head.x, head.y - .1, 0); } camera.updateMatrixWorld();
   const [figure, ctx] = canvas();
   renderer.render(front, camera);
-  if (actor !== hero) { front.remove(actor.root); front.add(hero.root); }
   outline(ctx, renderer.domElement, INK, 8);
   outline(ctx, renderer.domElement, "#fffaf0", 5);
   ctx.drawImage(renderer.domElement, 0, 0, W, H);
-  if (extras.length) {                                          // 臉的方向跟著身體轉：把臉中心投影到畫面上
-    const spot = head.clone().add(new THREE.Vector3(0, .2, .3).applyAxisAngle(new THREE.Vector3(0, 1, 0), .35)).project(camera);
-    ctx.strokeStyle = INK; ctx.lineJoin = ctx.lineCap = "round";
-    const nudge = { yell: -53, grin: -12 }[mood] ?? -30;
-    for (const key of extras) key === "scarf" ? EXTRAS.scarf(ctx, (spot.x + 1) / 2 * W + nudge - 14, (1 - spot.y) / 2 * H + 4, 30) : EXTRAS[key](ctx, (spot.x + 1) / 2 * W + nudge, (1 - spot.y) / 2 * H + 4, 24);
-  }
   return figure.toDataURL("image/webp", .9);
 }
 
