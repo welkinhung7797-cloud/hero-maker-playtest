@@ -610,7 +610,7 @@
     try { globalThis.HeroMakerStore.setItem(TAUGHT, JSON.stringify([...new Set([...taught(), run.school])])); globalThis.HeroMakerStore.setItem(COACHED, "1"); } catch { /* 記不住就下次再教 */ }
     fighting = false; token += 1; run.lesson = null; run.battle = null; lessonBox.hidden = pointBox.hidden = true; go("map");
   }
-  function scold() { sfx("deny"); lessonBox.classList.remove("wrong"); void lessonBox.offsetWidth; lessonBox.classList.add("wrong"); const line = lessonBox.querySelector("p"); if (line) line.innerHTML = stepNow()?.look ? "等一下，先聽我講完，按「懂了」。" : lessonNow().wrong; }
+  function scold() { sfx("slip"); lessonBox.classList.remove("wrong"); void lessonBox.offsetWidth; lessonBox.classList.add("wrong"); const line = lessonBox.querySelector("p"); if (line) line.innerHTML = stepNow()?.look ? "等一下，先聽我講完，按「懂了」。" : lessonNow().wrong; }
   function teachOn() {
     const lesson = lessonNow(), step = stepNow(), list = lessonList(), last = run.lesson.n === list.length - 1;
     const talkBox = (mood, text, button) => { lessonBox.className = `hm-lesson ${step ? "" : "finish"}`; lessonBox.innerHTML = `${bust("knee", mood)}<div><small>${list.length > 1 ? `第 ${run.lesson.n + 1} 課／共 ${list.length} 課` : "新流派"}　${lesson.name}</small><p>${text}</p>${button}</div>${step ? '<button type="button" class="lesson-skip" data-act="lesson-skip">我會了，跳過</button>' : ""}`; lessonBox.hidden = false; };
