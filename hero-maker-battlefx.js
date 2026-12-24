@@ -37,6 +37,7 @@
       ctx.restore();
     };
     const DRAW = {
+      plus(p, k) { ctx.globalAlpha = k > .6 ? (1 - k) / .4 : 1; const s = p.size * Math.min(1, k * 6), t = s * .36; poly([[-t, -s], [t, -s], [t, -t], [s, -t], [s, t], [t, t], [t, s], [-t, s], [-t, t], [-s, t], [-s, -t], [-t, -t]].map(([a, b]) => [p.x + a, p.y + b]), "#5fe07a"); },
       star(p, k) { const s = p.size * (k < .25 ? .4 + k * 2.6 : 1 + (k - .25) * .25); ctx.globalAlpha = k > .7 ? (1 - k) / .3 : 1; poly(star(p.x, p.y, p.spikes, s, s * .52, p.turn), p.fill, 5); poly(star(p.x, p.y, p.spikes, s * .62, s * .32, p.turn + .2), p.core, 0); },
       line(p, k) { const r0 = p.r0 + (p.r1 - p.r0) * Math.min(1, k * 1.6), r1 = p.r0 + (p.r1 - p.r0) * Math.max(0, k * 1.6 - .5), c = Math.cos(p.a), s = Math.sin(p.a), w = p.w * (1 - k); poly([[p.x + c * r1 - s * w, p.y + s * r1 + c * w], [p.x + c * r0, p.y + s * r0], [p.x + c * r1 + s * w, p.y + s * r1 - c * w]], p.fill, 2); },
       chunk(p, k) { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.turn + k * p.spin); const s = p.size * (1 - k * .5); poly([[-s, -s * .5], [-s * .1, -s], [s, -s * .3], [s * .7, s * .8], [-s * .7, s * .7]], p.fill); ctx.restore(); },
@@ -51,7 +52,7 @@
       ring(p, k) { ctx.globalAlpha = 1 - k; const r = p.r0 + (p.r1 - p.r0) * (1 - (1 - k) ** 3); for (const [w, color] of [[p.w + 6 * u, INK], [p.w, p.fill]]) { ctx.beginPath(); ctx.ellipse(p.x, p.y, r, r * (p.flat ?? 1), 0, 0, TAU); ctx.lineWidth = w * (1 - k * .7); ctx.strokeStyle = color; ctx.stroke(); } },
       gust(p, k) { ctx.globalAlpha = Math.min(1, (1 - k) * 2); const span = p.x1 - p.x, head = Math.min(1, k * 1.7), tail = Math.max(0, k * 1.7 - .7); for (const [w, color] of [[p.w + 6 * u, INK], [p.w, p.fill]]) { ctx.beginPath(); for (let i = 0; i <= 14; i++) { const t = tail + (head - tail) * i / 14; ctx[i ? "lineTo" : "moveTo"](p.x + span * t, p.y + Math.sin(t * 7 + p.phase) * p.wave); } ctx.lineCap = "round"; ctx.lineWidth = w; ctx.strokeStyle = color; ctx.stroke(); } },
       slash(p, k) { const head = Math.min(1, k * 3.2), fade = k > .5 ? (1 - k) / .5 : 1, w = p.w * fade, c = Math.cos(p.a), s = Math.sin(p.a), at = t => [p.x + c * p.long * t - s * p.bow * (1 - t * t), p.y + s * p.long * t + c * p.bow * (1 - t * t)], n = 9, side = grow => Array.from({ length: n + 1 }, (_, i) => { const t = -1 + 2 * head * i / n, [x, y] = at(t), wide = w * grow * Math.sin(Math.PI * i / n); return [x, y, wide]; }), draw = (grow, fill, line) => { const pts = side(grow); poly([...pts.map(([x, y, d]) => [x - s * d, y + c * d]), ...pts.reverse().map(([x, y, d]) => [x + s * d, y - c * d])], fill, line); }; draw(1, p.fill, 6); draw(.45, "#ffffff", 0); },
-      beam(p, k) { if (p.aim) [p.x, p.y] = p.aim(); const reach = Math.min(1, k * 5), w = p.w * (k > .55 ? (1 - k) / .45 : 1) * (1 + .15 * Math.sin(k * 60)), x = p.x + (p.x1 - p.x) * reach, y = p.y + (p.y1 - p.y) * reach; for (const [wide, color] of [[w + 10 * u, INK], [w, "#2bd4e8"], [w * .62, "#a8fff6"], [w * .28, "#ffffff"]]) { ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(x, y); ctx.lineWidth = Math.max(0, wide); ctx.lineCap = "round"; ctx.strokeStyle = color; ctx.stroke(); } },
+      beam(p, k) { if (k > .93) return; if (p.aim) [p.x, p.y] = p.aim(); const reach = Math.min(1, k * 5), w = p.w * (k > .55 ? (1 - k) / .45 : 1) * (1 + .15 * Math.sin(k * 60)), x = p.x + (p.x1 - p.x) * reach, y = p.y + (p.y1 - p.y) * reach; for (const [wide, color] of [[w + 10 * u, INK], [w, "#2bd4e8"], [w * .62, "#a8fff6"], [w * .28, "#ffffff"]]) { ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(x, y); ctx.lineWidth = Math.max(0, wide); ctx.lineCap = "round"; ctx.strokeStyle = color; ctx.stroke(); } },
       wall(p, k) { ctx.globalAlpha = k > .6 ? (1 - k) / .4 : 1; const grow = Math.min(1, k * 5), s = p.size * (.6 + .4 * grow); poly([[p.x - s * .8, p.y - s], [p.x, p.y - s * 1.24], [p.x + s * .8, p.y - s], [p.x + s * .7, p.y + s * .45], [p.x, p.y + s], [p.x - s * .7, p.y + s * .45]], p.fill, 5); poly([[p.x - s * .5, p.y - s * .68], [p.x, p.y - s * .85], [p.x, p.y + s * .6], [p.x - s * .44, p.y + s * .26]], "#ffffff", 0); },
     };
     function add(kind, life, data) { items.push({ kind, life, age: 0, vx: 0, vy: 0, g: 0, ...data }); if (items.length > 260) items.splice(0, items.length - 260); }
@@ -69,7 +70,7 @@
       const ease = 1 - Math.exp(-dt * 9);
       for (const foe of foes) { foe.burn += (foe.to.burn - foe.burn) * ease; foe.frost += (foe.to.chill - foe.frost) * ease; }
       show.armor += (armor - show.armor) * ease; show.aura += (aura - show.aura) * ease;
-      const [hx, hy] = at("hero");
+      const [homeX, hy] = at("hero"), hx = spots.body == null ? homeX : spots.body * W;
       // 力量：英雄腳邊往外炸的氣勢線，力量越高越長
       if (show.aura > .4) for (let i = 0; i < 12; i++) { const a = -Math.PI * (i + .5) / 12, beat = .75 + .25 * Math.sin(time * 14 + i * 2.4), long = Math.min(150, 34 + show.aura * 10) * u * beat, r = 118 * u, c = Math.cos(a), s = Math.sin(a), ww = 8 * u; ctx.globalAlpha = .9; poly([[hx + c * r - s * ww, hy + s * r + c * ww], [hx + c * (r + long), hy + s * (r + long)], [hx + c * r + s * ww, hy + s * r - c * ww]], "#ff5a4a", 2); }
       ctx.globalAlpha = 1;
@@ -119,6 +120,8 @@
       wind(n = 1) { const [x0, y0] = at("hero"), [x1] = at("foe"); for (let i = 0; i < 2; i++) add("gust", .38, { x: x0 + 40 * u, x1: x1 + 60 * u, y: y0 + rand(-90, 50) * u, w: rand(7, 13) * u, wave: rand(10, 26) * u, phase: rand(0, 6), fill: i ? "#ffffff" : "#8be6d8" }); },
       steam(n = 10) { api.burst(n); api.freeze(); },
       shield(n = 5) { const [x, y] = at("hero"); add("wall", .42, { x, y, size: Math.min(130, 62 + n * 2) * u, fill: "#3f7bff" }); },
+      // 補血：綠十字往上飄
+      heal(n = 3) { const [x, y] = at("hero"); add("ring", .5, { x, y, r0: 40 * u, r1: 190 * u, w: 15 * u, fill: "#5fe07a" }); for (let i = 0; i < Math.min(9, 4 + n); i++) add("plus", rand(.5, .85), { x: x + rand(-90, 90) * u, y: y + rand(0, 90) * u, vy: -rand(120, 260) * u, size: rand(13, 24) * u }); },
       muscle(n = 1) { const [x, y] = at("hero"); add("ring", .45, { x, y, r0: 60 * u, r1: 260 * u, w: 22 * u, fill: "#ff5a4a" }); for (let i = 0; i < 12; i++) add("line", .4, { x, y, a: i / 12 * TAU, r0: 80 * u, r1: (190 + n * 12) * u, w: 11 * u, fill: "#ffcf1f" }); },
       // 火從倒下的那隻跳到下一隻
       leap(from) { const a = spots.foes[from], b = spots.foes[target]; if (!a || !b || calm()) return; for (let i = 0; i < 9; i++) add("flame", .45, { x: a[0] * W + rand(-30, 30) * u, y: a[1] * H + rand(-20, 60) * u, vx: (b[0] - a[0]) * W / .42, vy: -520 * u, g: 2400 * u, size: rand(24, 40) * u, phase: rand(0, 9) }); },

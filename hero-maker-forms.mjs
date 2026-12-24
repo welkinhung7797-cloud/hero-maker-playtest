@@ -66,7 +66,7 @@ export function createGear({ powerRoot, head, at, turnOf }) {
     for (const y of [-.3, .22]) { add(cans, DISC, label, [0, y, 0], [1.18, .42, 1.18], [0, 0, Math.PI], null); for (const e of [-.23, .23]) add(cans, DISC, steel, [0, y + e, 0], [1.28, .05, 1.28], [0, 0, 0], null); add(cans, DISC, canInk, [0, y, 0], [1.42, .58, 1.42], [0, 0, 0], null); }
     return { cans };
   });
-  const blasts = [0, 1].map(() => { const beam = group("blast"); beam.add(new THREE.Mesh(GEO.limb, new THREE.MeshBasicMaterial({ color: "#62f6ea", transparent: true, opacity: .8, depthWrite: false })), new THREE.Mesh(GEO.limb, hot), new THREE.Mesh(GEO.ball, hot), new THREE.Mesh(GEO.ball, new THREE.MeshBasicMaterial({ color: "#2bd4e8", side: THREE.BackSide })), new THREE.Mesh(GEO.ball, new THREE.MeshBasicMaterial({ color: "#15101c", side: THREE.BackSide }))); beam.children.forEach(mesh => { mesh.frustumCulled = false; }); return beam; });
+  const blasts = [0, 1, 2].map(() => { const beam = group("blast"); beam.add(new THREE.Mesh(GEO.limb, new THREE.MeshBasicMaterial({ color: "#62f6ea", transparent: true, opacity: .8, depthWrite: false })), new THREE.Mesh(GEO.limb, hot), new THREE.Mesh(GEO.ball, hot), new THREE.Mesh(GEO.ball, new THREE.MeshBasicMaterial({ color: "#2bd4e8", side: THREE.BackSide })), new THREE.Mesh(GEO.ball, new THREE.MeshBasicMaterial({ color: "#15101c", side: THREE.BackSide }))); beam.children.forEach(mesh => { mesh.frustumCulled = false; }); return beam; });
   const DROP = new THREE.LatheGeometry(Array.from({ length: 17 }, (_, i) => { const t = i / 16; return new THREE.Vector2(Math.sin(Math.PI * Math.min(t * 1.0, 1) ** .55) * (1 - t * .25) + .0005, -t); }), 20);
   const jets = Array.from({ length: 4 }, () => { const jet = group("jet"); [["#1f8cff", .3, .1, .36], ["#3fe0ff", .72, .075, .28], ["#ffffff", 1, .042, .17]].forEach(([color, opacity, wide, long], i) => { const mesh = new THREE.Mesh(DROP, new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity === 1, side: THREE.DoubleSide })); mesh.scale.set(wide, long, wide); mesh.position.y = -.012 * i; mesh.renderOrder = 3 - i; mesh.frustumCulled = false; jet.add(mesh); }); return jet; });
 
@@ -108,7 +108,7 @@ export function createGear({ powerRoot, head, at, turnOf }) {
 
   return {
     hidesHair: (form, stage) => form === "claw" ? stage >= 2 : form === "mech" && (stage === 1 || stage === 3), hidesHead: (form, stage) => form === "mech" && stage === 1,
-    update({ form, stage, shape, time, pose, mood, blink, sides, scale, beam: long }) {
+    update({ form, stage, shape, time, pose, mood, blink, sides, scale, beam: long, glow = null, down = false }) {
       for (const list of Object.values(groups)) for (const item of list) item.visible = false;
       if (!stage) return;
       const show = new Set(VISIBLE[form][stage]), firing = pose === "cross" || pose === "raise" || pose === "reach", on = id => show.has(id);
@@ -120,10 +120,16 @@ export function createGear({ powerRoot, head, at, turnOf }) {
         const back = V(out, .15, -.35).normalize();
         if (on("cans") && (stage === 1 || i === 0)) along(arms[i].cans, elbow, hand, back, .5, (stage === 1 ? .078 * Math.max(1, shape.fore * shape.arm) : .118) * scale, elbow.distanceTo(hand) * (stage === 1 ? .82 : 1.05));
         const knee = at(`calf_${side}`), ankle = at(`foot_${side}`);
-        if (on("jet")) { const jet = jets[i]; const sole = turnOf(`foot_${side}`); jet.quaternion.copy(sole); jet.position.copy(ankle).add(V(0, -.13, .06).multiplyScalar(scale * shape.foot).applyQuaternion(sole)); jet.scale.setScalar((1.35 + .16 * Math.sin(time * 31 + i)) * scale); jet.visible = true; }
+        if (on("jet") && !down) { const jet = jets[i]; const sole = turnOf(`foot_${side}`); jet.quaternion.copy(sole); jet.position.copy(ankle).add(V(0, -.13, .06).multiplyScalar(scale * shape.foot).applyQuaternion(sole)); jet.scale.setScalar((1.35 + .16 * Math.sin(time * 31 + i)) * scale); jet.visible = true; }
       });
-      if (on("jet")) [0, 1].forEach(i => { const jet = jets[2 + i]; jet.quaternion.copy(turnOf("spine_03")); jet.position.copy(at("pelvis")).add(V(i ? .095 : -.095, .12, -.24).multiplyScalar(scale).applyQuaternion(jet.quaternion)); jet.scale.setScalar((.95 + .16 * Math.sin(time * 27 + i * 2)) * scale); jet.visible = true; });
-      if (form === "mech" && stage >= 2 && firing) sides.forEach(({ hand, tip }, i) => { if (i !== (sides[0].hand.y > sides[1].hand.y ? 0 : 1)) return; const beam = blasts[i], from = hand.clone().addScaledVector(tip, .17 * scale); along(beam, from, from.clone().add(tip), UP, 0, 1, 1); const [outer, inner, flash, halo, edge] = beam.children, beat = 1 + .25 * Math.sin(time * 60); outer.visible = inner.visible = Boolean(long); outer.position.y = inner.position.y = 1.1; outer.scale.set(.1 * beat, 2.2, .1 * beat); inner.scale.set(.05 * beat, 2.2, .05 * beat); flash.scale.setScalar(.075 * beat); halo.scale.setScalar(.115 * beat); edge.scale.setScalar(.115 * beat + .016); });
+      if (on("jet") && !down) [0, 1].forEach(i => { const jet = jets[2 + i]; jet.quaternion.copy(turnOf("spine_03")); jet.position.copy(at("pelvis")).add(V(i ? .095 : -.095, .12, -.24).multiplyScalar(scale).applyQuaternion(jet.quaternion)); jet.scale.setScalar((.95 + .16 * Math.sin(time * 27 + i * 2)) * scale); jet.visible = true; });
+      if (glow && form === "mech" && stage >= 2) glow.forEach((power, i) => {          // 掌心、掌心、胸口：越亮越大，滿了就射出去
+        if (power < .04) return;
+        const beam = blasts[i], hand = sides[i], ahead = i === 2 ? V(0, 0, 1).applyQuaternion(turnOf("spine_03")) : hand.knuckle.clone().negate(), from = i === 2 ? at("spine_03").addScaledVector(ahead, .3 * scale) : hand.hand.clone().addScaledVector(hand.tip, .1 * scale).addScaledVector(ahead, .13 * scale);
+        along(beam, from, from.clone().add(ahead), UP, 0, 1, 1); const [outer, inner, flash, halo, edge] = beam.children, beat = (1 + .16 * Math.sin(time * 61)) * power * (i === 2 ? .95 : 1), shot = Boolean(long) && power >= .9; outer.visible = inner.visible = shot;
+        const reach = 7; outer.position.y = inner.position.y = reach / 2; outer.scale.set(.12 * beat, reach, .12 * beat); inner.scale.set(.065 * beat, reach, .065 * beat); flash.scale.setScalar(.09 * beat); halo.scale.setScalar(.14 * beat); edge.scale.setScalar(.14 * beat + .016);
+      });
+      else if (form === "mech" && stage >= 2 && firing) sides.forEach(({ hand, tip }, i) => { if (i !== (sides[0].hand.y > sides[1].hand.y ? 0 : 1)) return; const beam = blasts[i], from = hand.clone().addScaledVector(tip, .17 * scale); along(beam, from, from.clone().add(tip), UP, 0, 1, 1); const [outer, inner, flash, halo, edge] = beam.children, beat = 1 + .25 * Math.sin(time * 60); outer.visible = inner.visible = Boolean(long); outer.position.y = inner.position.y = 1.1; outer.scale.set(.1 * beat, 2.2, .1 * beat); inner.scale.set(.05 * beat, 2.2, .05 * beat); flash.scale.setScalar(.075 * beat); halo.scale.setScalar(.115 * beat); edge.scale.setScalar(.115 * beat + .016); });
     },
     bounds(target) { for (const item of groups.boxHead) if (item.visible) target.expandByObject(item); },
   };

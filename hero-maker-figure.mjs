@@ -95,7 +95,7 @@ export function createFigure(parent, head) {
   }
   function hide() { for (const set of Object.values(kits)) for (const [name, item] of Object.entries(set)) if (name !== "ears") for (const g of [item].flat()) g.visible = false; head.visible = false; }
   let faceKey = "";
-  function update({ id, shape, size: S, at, turnOf, sides, time, mood, blink, firing, bare = -1, look = {} }) {
+  function update({ id, shape, size: S, at, turnOf, sides, time, mood, blink, firing, bare = -1, look = {}, claw = null, headTurn = null }) {
     hide(); const set = kits[id] ??= build(id), turn = (name, v) => v.applyQuaternion(turnOf(name)), len = (a, b, base) => Math.min(1.35, Math.max(.82, a.distanceTo(b) / (base * S)));
     if (look.key !== tint.key) { tint = look; faceKey = ""; own.hero.matcap = toneOf(look.hair, "hero"); own.skin.matcap = toneOf(look.skin, "skin"); }
     for (const [name, g] of Object.entries(set.ears)) g.visible = name === (look.species ?? "human");
@@ -104,16 +104,16 @@ export function createFigure(parent, head) {
     put(set.torso, hips, spine, ahead, 1, S * shape.chest * breath, S, S * shape.depth * breath * plump);
     const beat = 1 + .1 * Math.sin(time * 5) + (firing ? .25 : 0); set.core.scale.setScalar(beat); set.core.position.set(0, .3 * (1 - beat), .225 * (1 - beat)); set.core.visible = true;
     if (set.belly.children.length && shape.belly > .12) { const b = shape.belly, at0 = hips.clone().addScaledVector(spine, .17 * S).addScaledVector(ahead, (.02 + .1 * b) * S); put(set.belly, at0, spine, ahead, 1, S * (.55 + .72 * b) * breath, S * (.5 + .5 * b), S * (.45 + .7 * b) * breath); }
-    const h = .8 * shape.head * S; head.visible = set.head.visible = set.eyes.visible = true; head.quaternion.copy(turnOf("spine_03")).slerp(turnOf("Head"), .55); head.scale.setScalar(h);
+    const h = .8 * shape.head * S; head.visible = set.head.visible = set.eyes.visible = true; if (headTurn) head.quaternion.copy(headTurn); else head.quaternion.copy(turnOf("spine_03")).slerp(turnOf("Head"), .55); head.scale.setScalar(h);
     head.position.copy(hips).addScaledVector(spine, .5 * S).add(V(0, .05 * S + .45 * h, .05 * S).applyQuaternion(head.quaternion));
     const open = blink ? .08 : mood === "ouch" ? .4 : mood === "shout" ? 1.14 : 1; set.eyes.scale.set(1, open, 1); set.eyes.position.y = .04 * (1 - open);
-    sides.forEach(({ side, out, shoulder, elbow, hand, tip }, i) => {
-      const mir = -out, arm = S * shape.arm, fore = arm * shape.fore, fist = S * shape.hand, u = turn(`upperarm_${side}`, V(0, 0, 1)), back = turn(`lowerarm_${side}`, V(0, 1, 0)).multiplyScalar(.62).add(turn(`lowerarm_${side}`, V(0, 0, 1)).multiplyScalar(.78));
+    sides.forEach(({ side, out, shoulder, elbow, hand, tip, back: given, knuckle }, i) => {
+      const mir = -out, arm = S * shape.arm, fore = arm * shape.fore, fist = S * shape.hand, u = turn(`upperarm_${side}`, V(0, 0, 1)), back = given ?? turn(`lowerarm_${side}`, V(0, 1, 0)).multiplyScalar(.62).add(turn(`lowerarm_${side}`, V(0, 0, 1)).multiplyScalar(.78)), top = knuckle ?? back;
       const lift = turn("spine_03", V(-out * .12, 1, 0)).addScaledVector(elbow.clone().sub(shoulder).normalize(), -.55), padAt = shoulder.clone().add(turn("spine_03", V(out * .035, .035, 0)).multiplyScalar(S)), pad = S * (.6 + .4 * shape.arm);
       put(set.pad[i], padAt, lift, ahead, mir, pad);
       put(set.upper[i], shoulder, elbow.clone().sub(shoulder), u, mir, arm, S * len(shoulder, elbow, .22), arm);
       if (i !== bare) put(set.fore[i], elbow, hand.clone().sub(elbow), back, mir, fore, S * len(elbow, hand, .22), fore);
-      put(set.hand[i], hand, tip, back, mir, fist); put(set.claw[i], hand, tip, back, mir, fist, fist * (firing ? 1.28 : 1), fist * (firing ? 1.12 : 1));
+      put(set.hand[i], hand, tip, top, mir, fist); put(set.claw[i], hand, tip, top, mir, fist, fist * (claw ?? (firing ? 1.28 : 1)), fist * (claw === null ? firing ? 1.12 : 1 : .8 + .2 * Math.min(1.5, claw)));
       const hip = at(`thigh_${side}`), knee = at(`calf_${side}`), ankle = at(`foot_${side}`), thigh = S * shape.thigh, calf = S * (.5 + .5 * shape.thigh) * shape.calf, foot = S * shape.foot, toe = turn(`foot_${side}`, V(out * .16, 0, 1)), up = turn(`foot_${side}`, V(0, 1, 0));
       put(set.thigh[i], hip, knee.clone().sub(hip), turn(`thigh_${side}`, V(0, 0, 1)), mir, thigh, S * len(hip, knee, .24), thigh);
       put(set.shin[i], knee, ankle.clone().sub(knee), turn(`calf_${side}`, V(out * .12, 0, 1)), mir, calf, S * len(knee, ankle, .24), calf);
@@ -121,7 +121,9 @@ export function createFigure(parent, head) {
     });
     return set;
   }
-  return { update, hide, kit: id => kits[id] ??= build(id), head, bounds: target => { if (!head.visible) return; for (const set of Object.values(kits)) if (set.torso.visible) for (const seg of ["head", "torso", "claw", "hand", "foot"]) for (const g of [set[seg]].flat()) if (g.visible && g.children.length) target.expandByObject(g); } };
+  const long = new Map();                                            // 爪子（或拳頭）從手腕算起有多長
+  const reach = id => { const kit = id === "kid__" ? "kid" : id; if (!long.has(kit)) { let top = 0; for (const part of lib) if ((part.seg === "claw" || part.seg === "hand") && part.kits.includes(kit)) { part.geometry.computeBoundingBox(); top = Math.max(top, part.geometry.boundingBox.max.y); } long.set(kit, top || .2); } return long.get(kit); };
+  return { update, hide, reach, kit: id => kits[id] ??= build(id), head, bounds: target => { if (!head.visible) return; for (const set of Object.values(kits)) if (set.torso.visible) for (const seg of ["head", "torso", "claw", "hand", "foot"]) for (const g of [set[seg]].flat()) if (g.visible && g.children.length) target.expandByObject(g); } };
 }
 
 // 臉：大眼、粗眉、會變的嘴。座標用頭的單位，跟雕塑同一套

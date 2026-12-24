@@ -241,6 +241,7 @@ export function createRigHero(options = {}) {
   const facade = {
     root, bounds: new THREE.Box3(), bones: null, arms: [], sleeves: [], setSkeletonVisible() {},
     getHandBounds(index, target) { return active.getHandBounds(index, target); },
+    tips: pose => active.tips(pose),
     update(parts = {}, time = 0, dt = 0, pose = "idle", extra = {}) {
       const key = parts.physique?.base?.body === "female" ? "female" : "male";
       if (!bodies[key]) { bodies[key] = createRigBody(options, key); root.add(bodies[key].root); }
@@ -370,10 +371,11 @@ function createRigBody(options, bodyKey) {
       [`thigh_${side}`, "pelvis"], [`calf_${side}`, `thigh_${side}`], [`foot_${side}`, `calf_${side}`]])];
   const rootTurn = () => root.getWorldQuaternion(new THREE.Quaternion()).invert();
   const bindTurn = Object.fromEntries(["pelvis", ...CHAIN.map(([name]) => name)].map(name => [name, rootTurn().multiply(bones[name].getWorldQuaternion(new THREE.Quaternion())).invert()]));
+  const restPose = Object.fromEntries(["pelvis", ...CHAIN.map(([name]) => name)].map(name => [name, [bones[name].quaternion.clone(), bones[name].position.clone()]]));
   const turns = {}, ONE = new THREE.Vector3(1, 1, 1), inverse = new THREE.Matrix4(), rotated = new THREE.Matrix4();
   let shaped = false;
   const turnOf = name => turns[name].clone().multiply(bindTurn[name]);        // 從站直的樣子算起轉了多少
-  function free() { if (shaped) { shaped = false; for (const [name] of CHAIN) bones[name].matrixAutoUpdate = true; } }
+  function free() { if (shaped) { shaped = false; bones.pelvis.matrixAutoUpdate = true; for (const [name] of CHAIN) bones[name].matrixAutoUpdate = true; } }
   function sculpt(sizes, bends) {
     shaped = true;
     turns.pelvis = rootTurn().multiply(bones.pelvis.getWorldQuaternion(new THREE.Quaternion()));
@@ -384,6 +386,67 @@ function createRigBody(options, bodyKey) {
       bone.matrixAutoUpdate = false; bone.scale.copy(own);
       bone.matrix.makeTranslation(bone.position.x, bone.position.y, bone.position.z).multiply(inverse.makeScale(1 / above.x, 1 / above.y, 1 / above.z)).multiply(rotated.makeRotationFromQuaternion(turn)).multiply(inverse.makeScale(own.x, own.y, own.z));
     }
+  }
+  // ── 公仔的動作解算：姿勢（hero-maker-motion）→ 每個關節的位置和方向 ──
+  const REST = new Map(), LIMBS = ["clavicle", "upperarm", "lowerarm", "hand", "thigh", "calf", "foot"], NAMES = ["pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "Head", ...["l", "r"].flatMap(side => LIMBS.map(name => `${name}_${side}`))];
+  const BOTH = [{ side: "l", out: 1 }, { side: "r", out: -1 }], rad = Math.PI / 180, vec = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), quat = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x * rad, y * rad, z * rad, "YXZ"));
+  const basis = new THREE.Matrix4(), grow = new THREE.Matrix4(), chain = new THREE.Matrix4();
+  // z 朝 front、y 沿 up 的方向
+  const facing = (front, up) => { const z = front.clone().normalize(), x = vec().crossVectors(up, z); if (x.lengthSq() < 1e-6) x.set(1, 0, 0); x.normalize(); return new THREE.Quaternion().setFromRotationMatrix(basis.makeBasis(x, vec().crossVectors(z, x), z)); };
+  function restOf(sizes, key) {                                     // 站直張開手時，關節各在哪裡（同一個身形只量一次）
+    if (REST.has(key)) return REST.get(key);
+    const keep = NAMES.map(name => [bones[name].quaternion.clone(), bones[name].position.clone()]), height = model.position.y;
+    NAMES.forEach(name => { bones[name].quaternion.copy(restPose[name][0]); bones[name].position.copy(restPose[name][1]); });
+    bones.pelvis.matrixAutoUpdate = true; model.position.y = 0; powerRoot.position.set(0, 0, 0); powerRoot.quaternion.identity(); powerRoot.scale.setScalar(1); sculpt(sizes, {}); root.updateWorldMatrix(true, true);
+    const spots = Object.fromEntries(NAMES.map(name => [name, powerRoot.worldToLocal(bones[name].getWorldPosition(vec()))]));
+    NAMES.forEach((name, i) => { bones[name].quaternion.copy(keep[i][0]); bones[name].position.copy(keep[i][1]); }); model.position.y = height;
+    if (REST.size > 40) REST.clear(); REST.set(key, spots); return spots;
+  }
+  let last = null;
+  function puppet(pose, shape, whole, sizes, key, cheat = 0, dry = false) {
+    const rest = restOf(sizes, key), at = {}, turn = {}, hipQ = quat(0, pose.hip[0], pose.hip[1]), chestQ = quat(pose.chest[0], pose.chest[1], pose.chest[2]), limbs = [];
+    const leg = rest.thigh_l.distanceTo(rest.calf_l) + rest.calf_l.distanceTo(rest.foot_l), sole = 0.135 * shape.foot * whole, down = rest.foot_l.y - sole, base = rest.pelvis.clone(); base.y -= down;
+    const hips = base.clone().add(vec(pose.hips[0] * leg, pose.hips[1] * leg + pose.fly, pose.hips[2] * leg)), from = (name, q) => rest[name].clone().sub(rest.pelvis).applyQuaternion(q).add(hips);
+    at.pelvis = hips; turn.pelvis = hipQ; const straight = new THREE.Quaternion();
+    for (const [name, k] of [["spine_01", .4], ["spine_02", .7], ["spine_03", 1], ["neck_01", 1]]) { turn[name] = hipQ.clone().slerp(chestQ, k); at[name] = from(name, chestQ); }
+    turn.Head = straight.clone().slerp(chestQ, .45).multiply(quat(pose.head[0], cheat ? Math.max(-62, Math.min(4, pose.head[1] + pose.chest[1] * .45 - cheat)) - pose.chest[1] * .45 : pose.head[1], pose.head[2])); at.Head = from("Head", chestQ);
+    const handQ = quat(pose.chest[0], pose.chest[1] * .42, pose.chest[2]), ahead = vec(0, 0, 1).applyQuaternion(handQ), up = vec(0, 1, 0).applyQuaternion(handQ), right = vec(1, 0, 0).applyQuaternion(handQ);
+    const bend = (start, target, a, b, pole) => {                    // 兩節的手或腳：中間那個關節在哪
+      const axis = target.clone().sub(start), far = Math.max(1e-4, axis.length()), pull = Math.min(1.34, Math.max(1, far / (a + b) * 1.002)), A = a * pull, B = b * pull, reach = Math.min(Math.max(far, Math.abs(A - B) * 1.02 + .3 * Math.min(A, B)), (A + B) * .999);
+      axis.divideScalar(far); const side = pole.clone().addScaledVector(axis, -pole.dot(axis)); if (side.lengthSq() < 1e-5) side.set(0, 0, -1).addScaledVector(axis, axis.z); side.normalize();
+      const c = Math.min(1, Math.max(-1, (A * A + reach * reach - B * B) / (2 * A * reach)));
+      return { mid: start.clone().addScaledVector(axis, A * c).addScaledVector(side, A * Math.sqrt(1 - c * c)), end: start.clone().addScaledVector(axis, reach), side };
+    };
+    for (const { side, out } of BOTH) {
+      const h = side === "l" ? pose.L : pose.R, f = side === "l" ? pose.A : pose.B, a = rest[`upperarm_${side}`].distanceTo(rest[`lowerarm_${side}`]), b = rest[`lowerarm_${side}`].distanceTo(rest[`hand_${side}`]), arm = a + b, outward = right.clone().multiplyScalar(out);
+      const shoulder = from(`upperarm_${side}`, chestQ), want = vec().addScaledVector(outward, h[0]).addScaledVector(up, h[1]).addScaledVector(ahead, h[2]);
+      shoulder.addScaledVector(want, arm * .1 * Math.max(0, want.length() - .55));                       // 出手時肩膀也跟著送出去
+      const lift = h[5] * rad, pole = outward.clone().multiplyScalar(.35 + Math.sin(lift)).addScaledVector(up, -Math.cos(lift) * .8 + Math.sin(lift) * .5).addScaledVector(ahead, -.75), { mid, end, side: elbowOut } = bend(shoulder, shoulder.clone().addScaledVector(want, arm), a, b, pole);
+      const along = end.clone().sub(mid).normalize(), flat = outward.clone().addScaledVector(along, -outward.dot(along)); if (flat.lengthSq() < .02) flat.copy(up).addScaledVector(along, -up.dot(along)); flat.normalize();
+      const roll = h[3] * rad, back = flat.multiplyScalar(Math.cos(roll)).addScaledVector(vec().crossVectors(along, flat.clone().normalize()).multiplyScalar(out), Math.sin(roll)).normalize(), wrist = h[4] * rad;
+      const tip = along.clone().multiplyScalar(Math.cos(wrist)).addScaledVector(back, Math.sin(wrist)), knuckle = back.clone().multiplyScalar(Math.cos(wrist)).addScaledVector(along, -Math.sin(wrist));
+      at[`clavicle_${side}`] = from(`clavicle_${side}`, chestQ); turn[`clavicle_${side}`] = chestQ; at[`upperarm_${side}`] = shoulder; at[`lowerarm_${side}`] = mid; at[`hand_${side}`] = end;
+      turn[`upperarm_${side}`] = facing(elbowOut.clone().negate(), shoulder.clone().sub(mid)); turn[`lowerarm_${side}`] = facing(back, along); turn[`hand_${side}`] = facing(knuckle, tip);
+      limbs.push({ side, out, shoulder, elbow: mid, hand: end, along, tip, back, knuckle });
+      const hip = from(`thigh_${side}`, hipQ), t = rest[`thigh_${side}`].distanceTo(rest[`calf_${side}`]), s = rest[`calf_${side}`].distanceTo(rest[`foot_${side}`]), foot = vec(rest[`foot_${side}`].x + out * f[0] * leg, sole + f[1] * leg + pose.fly, rest[`foot_${side}`].z + f[2] * leg);
+      const knee = bend(hip, foot, t, s, vec(out * .34, .1, 1).applyQuaternion(hipQ)), toe = quat(f[3], pose.hip[0] * .6 + pose.chest[1] * .12, 0); if (foot.distanceTo(hip) > (t + s) * 1.3) foot.copy(knee.end);
+      at[`thigh_${side}`] = hip; at[`calf_${side}`] = knee.mid; at[`foot_${side}`] = knee.end; turn[`foot_${side}`] = toe;
+      turn[`thigh_${side}`] = facing(knee.side, hip.clone().sub(knee.mid)); turn[`calf_${side}`] = facing(knee.side.clone().addScaledVector(vec(0, 0, 1), .4), knee.mid.clone().sub(knee.end));
+    }
+    // 壓扁拉長、翻滾、轉圈、躺平：整個人一起
+    const thin = 1 / Math.sqrt(Math.max(.4, 1 + pose.sq)), spin = quat(0, pose.spin, 0).multiply(quat(pose.flip, 0, 0)), pivot = vec(0, hips.y, 0);
+    if (dry) {                                                      // 只問爪尖劃過哪裡，不動到身體
+      const swing = new THREE.Matrix4().compose(pivot.clone().sub(pivot.clone().multiply(vec(thin, 1 + pose.sq, thin)).applyQuaternion(spin)).add(vec(0, pose.sq * pivot.y, 0)), spin, vec(thin, 1 + pose.sq, thin)), long = figure?.reach(key.slice(0, 5)) ?? .3;
+      return limbs.map(({ side, hand, tip }) => ({ side: side.toUpperCase(), base: hand.clone().addScaledVector(tip, whole * shape.hand * long * .34).applyMatrix4(swing), end: hand.clone().addScaledVector(tip, whole * shape.hand * long * pose.claw).applyMatrix4(swing) }));
+    }
+    powerRoot.scale.set(thin, 1 + pose.sq, thin); powerRoot.quaternion.copy(spin); powerRoot.position.copy(pivot).sub(pivot.clone().multiply(powerRoot.scale).applyQuaternion(spin)); powerRoot.position.y += pose.sq * pivot.y;
+    if (pose.lie > 0) { let low = 9; for (const [name, r] of [["pelvis", .17], ["Head", .1], ["neck_01", .2], ["foot_l", .1], ["foot_r", .1]]) low = Math.min(low, at[name].clone().applyQuaternion(spin).y + powerRoot.position.y - r * whole); powerRoot.position.y -= low * pose.lie; }
+    powerRoot.updateWorldMatrix(true, false); model.updateWorldMatrix(true, false); bones.pelvis.parent.updateWorldMatrix(true, false);
+    for (const name of NAMES) {                                       // 骨頭也擺到同一個位置，鏡頭和特效才對得準
+      const bone = bones[name]; bone.matrixAutoUpdate = false; shaped = true; turns[name] = turn[name].clone().multiply(bindTurn[name].clone().invert());
+      grow.compose(at[name], turn[name], ONE).premultiply(powerRoot.matrixWorld); bone.matrix.copy(chain.copy(bone.parent.matrixWorld).invert().multiply(grow)); bone.matrixWorld.copy(grow);
+    }
+    return { at, limbs };
   }
   const bootMaterial = toon(palette.boot);
   for (const side of ["l", "r"]) {
@@ -560,6 +623,7 @@ function createRigBody(options, bodyKey) {
     const build = villain ? {} : physique.build ?? {};
     const feature = villain ? null : physique.face ?? null;
     const bodyScale = (raging ? 1.3 : shrunk ? 0.58 : 1) * (build.height ?? 1);
+    let live = null;
     const shape = heroForm ? shapeOf(heroForm, stage, physique.grow, base.body) : null, whole = shape ? shape.size ?? shape.height : bodyScale, toy = Boolean(shape);
     model.visible = !toy;
     model.scale.setScalar(baseScale * whole);
@@ -596,8 +660,9 @@ function createRigBody(options, bodyKey) {
         Object.assign(sizes, { spine_01: lean, spine_02: lean, spine_03: lean, neck_01: size(1), Head: size(1) });
         for (const side of ["l", "r"]) Object.assign(sizes, { [`clavicle_${side}`]: size((1.55 + .35 * shape.chest) * shape.wide), [`upperarm_${side}`]: size(1, 1.03 * shape.armL, 1), [`lowerarm_${side}`]: size(1, 1.05 * shape.armL, 1), [`hand_${side}`]: size(1), [`thigh_${side}`]: size(1, shape.legL, 1), [`calf_${side}`]: size(1, shape.legL, 1), [`foot_${side}`]: size(1) });
       }
-      sculpt(sizes, bends);
-      if (toy) {                                                    // 短腿配長腿的動作：每一格都把腳放回地上
+      if (options2.motion) { last = [shape, whole, sizes, `${stage ? heroForm + stage : "kid__"}${JSON.stringify(shape)}`]; live = puppet(options2.motion, ...last, options2.cheat); }
+      else { powerRoot.position.set(0, 0, 0); powerRoot.quaternion.identity(); powerRoot.scale.setScalar(1); sculpt(sizes, bends); }
+      if (toy && !live) {                                                    // 短腿配長腿的動作：每一格都把腳放回地上
         root.updateWorldMatrix(true, true);
         const low = (name, radius) => root.worldToLocal(bones[name].getWorldPosition(new THREE.Vector3())).y - radius * whole, soles = Math.min(low("foot_l", 0.135 * shape.foot), low("foot_r", 0.135 * shape.foot));
         model.position.y += (flying && pose !== "ko" ? 0.2 + 0.05 * Math.sin(time * 2.2) : 0) - (pose === "ko" ? Math.min(soles, low("pelvis", 0.17), low("Head", 0.34), low("neck_01", 0.2)) : soles);
@@ -628,6 +693,7 @@ function createRigBody(options, bodyKey) {
       : pose === "cross" || pose === "raise" || pose === "reach" ? { mouth: "shout", brow: 1, open: 0.86 }
       : pose === "victory" ? { mouth: "grin", brow: 0.2, open: 1 }
       : { mouth: muscle > 0.45 ? "grin" : "smirk", brow: 0.35 + 0.5 * muscle, open: 1 - 0.14 * muscle };
+    if (options2.mood) look.mouth = options2.mood;
     look.style = comic || stage >= 2 ? "comic" : "anime";
     look.species = speciesId;
     look.face = feature;
@@ -1097,9 +1163,10 @@ function createRigBody(options, bodyKey) {
     }
 
     const limbs = !stage && !toy ? [] : sides.map(item => ({ ...item, shoulder: at(`upperarm_${item.side}`), tip: new THREE.Vector3(0, 1, 0).applyQuaternion(turns[`hand_${item.side}`]).lerp(item.along, 0.6).normalize() }));
-    if (toy) { figure ??= createFigure(powerRoot, powerRoot.add(figureHead) && figureHead); figure.update({ id: stage ? heroForm + stage : "kid", shape, size: whole, at, turnOf, sides: limbs, time, mood: look.mouth, blink, firing: attacking, look: { key: `${hairColor}${skinTone}${irisColor}${speciesId}`, hair: hairColor, skin: skinTone, iris: irisColor, species: speciesId }, bare: heroForm === "mech" && stage === 2 ? 0 : -1 }); }
+    if (live) limbs.splice(0, 9, ...live.limbs);
+    if (toy) { figure ??= createFigure(powerRoot, powerRoot.add(figureHead) && figureHead); figure.update({ id: stage ? heroForm + stage : "kid", shape, size: whole, at, turnOf, sides: limbs, time, mood: look.mouth, blink, firing: attacking, claw: live ? options2.motion.claw : null, headTurn: live ? turnOf("Head") : null, look: { key: `${hairColor}${skinTone}${irisColor}${speciesId}`, hair: hairColor, skin: skinTone, iris: irisColor, species: speciesId }, bare: heroForm === "mech" && stage === 2 ? 0 : -1 }); }
     else figure?.hide();
-    gear.update({ beam: options2.beam, form: heroForm, stage, shape, time, pose, mood: look.mouth, blink, scale: whole, sides: limbs });
+    gear.update({ beam: options2.beam, form: heroForm, stage, shape, time, pose, mood: look.mouth, blink, scale: whole, sides: limbs, down: live && options2.motion.lie > .4, glow: live ? [options2.motion.fL, options2.motion.fR, options2.motion.fC] : null });
     bounds.makeEmpty();
     for (const name of ["Head", "hand_l", "hand_r", "foot_l", "foot_r", "pelvis"]) bounds.expandByPoint(bones[name].getWorldPosition(point));
     if (toy) figure.bounds(bounds); else bounds.expandByObject(head);
@@ -1113,5 +1180,5 @@ function createRigBody(options, bodyKey) {
   play("idle");
   lastPose = "idle";
   update();
-  return { root, update, bounds, bones, arms: [], sleeves: [], setSkeletonVisible() {}, getHandBounds(index, target) { return target.setFromCenterAndSize(bones[index ? "hand_r" : "hand_l"].getWorldPosition(point), new THREE.Vector3(0.3, 0.3, 0.3)); } };
+  return { root, update, tips: pose => last ? puppet(pose, ...last, 0, true) : [], bounds, bones, arms: [], sleeves: [], setSkeletonVisible() {}, getHandBounds(index, target) { return target.setFromCenterAndSize(bones[index ? "hand_r" : "hand_l"].getWorldPosition(point), new THREE.Vector3(0.3, 0.3, 0.3)); } };
 }

@@ -42,92 +42,13 @@
   const perks = () => ({ hp: level() * 2, power: 0 });
   const grade = wins => wins >= 10 ? "S" : wins >= 8 ? "A" : wins >= 6 ? "B" : wins >= 4 ? "C" : "D";
 
-  let audio = null, master = null, musicGain = null, musicTimer = null, step = 0;
-  function ensureAudio() {
-    if (audio) return audio;
-    const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
-    if (!Context) return null;
-    audio = new Context();
-    master = audio.createGain();
-    master.gain.value = data.volume;
-    master.connect(audio.destination);
-    musicGain = audio.createGain();
-    musicGain.gain.value = data.music * 0.5;
-    musicGain.connect(master);
-    return audio;
-  }
-  function tone(frequency, start, length, type = "square", gain = 0.2, slide = 0, out = master) {
-    const osc = audio.createOscillator(), amp = audio.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(frequency, start);
-    if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(30, frequency * slide), start + length);
-    amp.gain.setValueAtTime(0.0001, start);
-    amp.gain.exponentialRampToValueAtTime(gain, start + 0.01);
-    amp.gain.exponentialRampToValueAtTime(0.0001, start + length);
-    osc.connect(amp).connect(out);
-    osc.start(start);
-    osc.stop(start + length + 0.02);
-  }
-  function noise(start, length, gain = 0.3, cutoff = 1800) {
-    const buffer = audio.createBuffer(1, Math.ceil(audio.sampleRate * length), audio.sampleRate);
-    const samples = buffer.getChannelData(0);
-    for (let i = 0; i < samples.length; i++) samples[i] = (Math.random() * 2 - 1) * (1 - i / samples.length);
-    const source = audio.createBufferSource(), filter = audio.createBiquadFilter(), amp = audio.createGain();
-    source.buffer = buffer;
-    filter.type = "lowpass";
-    filter.frequency.value = cutoff;
-    amp.gain.value = gain;
-    source.connect(filter).connect(amp).connect(master);
-    source.start(start);
-  }
-  const SOUNDS = {
-    click: t => tone(660, t, 0.06, "square", 0.12),
-    pick: t => tone(520, t, 0.05, "triangle", 0.1, 1.4),
-    draw: t => { for (let i = 0; i < 3; i++) noise(t + i * 0.07, 0.05, 0.1, 3400); },
-    turn: t => { tone(392, t, 0.08, "square", 0.1); tone(523, t + 0.09, 0.14, "square", 0.1); },
-    eat: t => { for (let i = 0; i < 3; i++) noise(t + i * 0.13, 0.07, 0.3, 2600); tone(180, t + 0.42, 0.16, "sine", 0.25, 0.6); },
-    train: t => { tone(220, t, 0.1, "sawtooth", 0.14, 1.5); tone(330, t + 0.1, 0.1, "sawtooth", 0.14, 1.5); tone(495, t + 0.2, 0.18, "square", 0.16, 1.2); },
-    hit: t => { noise(t + 0.12, 0.14, 0.5, 900); tone(140, t + 0.12, 0.16, "sine", 0.4, 0.4); },
-    crit: t => { noise(t + 0.12, 0.22, 0.6, 1400); tone(200, t + 0.12, 0.25, "sawtooth", 0.3, 0.3); tone(880, t + 0.12, 0.2, "square", 0.12, 1.6); },
-    hurt: t => { noise(t + 0.12, 0.12, 0.4, 600); tone(110, t + 0.12, 0.2, "triangle", 0.35, 0.5); },
-    dodge: t => { noise(t + 0.05, 0.2, 0.18, 4200); tone(700, t + 0.05, 0.16, "sine", 0.1, 1.9); },
-    win: t => [523, 659, 784, 1047].forEach((f, i) => tone(f, t + i * 0.11, 0.22, "square", 0.16)),
-    lose: t => [392, 330, 262, 196].forEach((f, i) => tone(f, t + i * 0.16, 0.28, "triangle", 0.2)),
-    chain: (t, n = 0) => { const f = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760, 2093][Math.min(10, n)]; tone(f, t, 0.1, "square", 0.13); tone(f * 1.5, t + 0.03, 0.08, "triangle", 0.09); },
-    punch: (t, n = 0) => { noise(t, 0.1, 0.5, 900 + n * 90); tone(150 + n * 12, t, 0.13, "sine", 0.45, 0.35); },
-    heavy: t => { noise(t, 0.3, 0.75, 700); tone(95, t, 0.4, "sine", 0.6, 0.35); tone(240, t, 0.12, "sawtooth", 0.2, 0.3); },
-    fire: t => { noise(t, 0.28, 0.32, 1300); tone(180, t, 0.25, "sawtooth", 0.1, 1.8); },
-    zap: (t, n = 0) => { noise(t, 0.08, 0.34, 6000); tone(1400 + n * 90, t, 0.12, "sawtooth", 0.13, 0.15); },
-    ice: t => { [1760, 2217, 2637].forEach((f, i) => tone(f, t + i * 0.035, 0.16, "triangle", 0.1)); },
-    freeze: t => { noise(t, 0.35, 0.4, 7000); [2637, 2093, 1568, 1047].forEach((f, i) => tone(f, t + i * 0.06, 0.3, "triangle", 0.14)); tone(70, t + 0.2, 0.4, "sine", 0.5, 0.5); },
-    block: t => { tone(330, t, 0.07, "square", 0.12); noise(t, 0.05, 0.22, 2600); tone(495, t + 0.05, 0.1, "square", 0.09); },
-    muscle: t => { tone(147, t, 0.22, "sawtooth", 0.2, 2); tone(220, t + 0.1, 0.2, "square", 0.12, 1.5); },
-    hammer: (t, n = 0) => { noise(t, 0.12, 0.6, 2200); tone(392 * Math.pow(1.26, n), t, 0.28, "square", 0.16); tone(110, t, 0.2, "sine", 0.5, 0.5); },
-    shine: t => [784, 988, 1175, 1568, 1976].forEach((f, i) => tone(f, t + i * 0.055, 0.32, "square", 0.12)),
-    graduate: t => [523, 659, 784, 659, 784, 1047, 1319].forEach((f, i) => tone(f, t + i * 0.12, 0.3, "square", 0.15)),
-  };
-  function sfx(name, step = 0) {
-    if (!ensureAudio() || !SOUNDS[name]) return;
-    if (audio.state === "suspended") void audio.resume();
-    SOUNDS[name](audio.currentTime + 0.01, step);
-  }
-  const BASS = [131, 131, 175, 175, 196, 196, 175, 147];
-  const LEAD = [[523, 659, 784, 659], [523, 659, 784, 1047], [698, 880, 1047, 880], [698, 880, 1047, 1175],
-    [784, 988, 1175, 988], [784, 988, 1175, 1319], [698, 880, 1047, 880], [587, 740, 880, 740]];
-  function startMusic() {
-    if (!ensureAudio() || musicTimer) return;
-    let next = audio.currentTime + 0.1;
-    musicTimer = setInterval(() => {
-      while (next < audio.currentTime + 0.4) {
-        const bar = Math.floor(step / 4) % 8, beat = step % 4;
-        tone(BASS[bar], next, 0.2, "triangle", 0.3, 0, musicGain);
-        tone(LEAD[bar][beat], next, 0.14, "square", 0.07, 0, musicGain);
-        if (beat % 2 === 1) tone(LEAD[bar][beat] * 2, next + 0.12, 0.08, "square", 0.035, 0, musicGain);
-        next += 0.24;
-        step += 1;
-      }
-    }, 100);
-  }
+  const sound = globalThis.HeroAudio.create({ volume: data.volume, music: data.music });
+  sound.preload();
+  const sfx = (name, options = 0) => sound.sfx(name, options);
+  let tune = "day";
+  const music = id => { tune = id; sound.music(id); };
+  addEventListener("pointerdown", () => { sound.open(); sound.music(tune); }, { capture: true });
+  addEventListener("keydown", () => { sound.open(); sound.music(tune); }, { capture: true });
 
   const layer = document.createElement("div");
   layer.className = "meta-layer";
@@ -249,13 +170,17 @@
     duel: $("#duelScreen"), codex: $("#codexScreen") };
   let stageModule = null;
   const viewers = {};
+  let loudUntil = 0;
   let titleCycle = null, settingsFrom = null, wipeArmed = false, pendingGraduate = null;
 
   async function viewer(id) {
     if (viewers[id]) return viewers[id];
     stageModule ??= import("./hero-maker-stage.mjs");
     const { mountHeroPreview } = await stageModule;
-    viewers[id] = mountHeroPreview($(`#${id}`), {});
+    // 標題畫面自己演的時候不出聲，點他才有聲音
+    const view = viewers[id] = mountHeroPreview($(`#${id}`), {}, { sound: (name, options) => { if (id !== "titleHero" || performance.now() < loudUntil) sfx(name, { ...options, gain: (options?.gain ?? 1) * .8 }); } });
+    let downAt = null; $(`#${id}`).addEventListener("pointerdown", event => { downAt = [event.clientX, event.clientY]; });
+    $(`#${id}`).addEventListener("pointerup", event => { if (!downAt || Math.hypot(event.clientX - downAt[0], event.clientY - downAt[1]) > 12) return; loudUntil = performance.now() + 4000; view.fool(); });
     return viewers[id];
   }
 
@@ -272,12 +197,13 @@
 
   const NEWBIE = { physique: { form: "none", stage: 0 } };
   const SHOWCASE = [
-    ["第一天 → 手上綁叉子", "claw", 1, "victory"], ["練出真的爪子", "claw", 2, "cross"], ["完全變身：狂爪", "claw", 3, "victory"],
-    ["第一天 → 穿紙箱", "mech", 1, "victory"], ["修好一半的戰甲", "mech", 2, "cross"], ["完全變身：天鋼", "mech", 3, "victory"],
+    ["第一天 → 手上綁叉子", "claw", 1, "fork"], ["練出真的爪子", "claw", 2, "claw"], ["完全變身：狂爪", "claw", 3, "rend"],
+    ["第一天 → 穿紙箱", "mech", 1, "shell"], ["修好一半的戰甲", "mech", 2, "palm"], ["完全變身：天鋼", "mech", 3, "core"],
   ];
 
+  let titleSkill = null;
   async function showTitle() {
-    show("title");
+    show("title"); music("day");
     const saved = globalThis.HeroMakerSave?.load();
     $("#titleStart").textContent = saved && saved.run.screen !== "over" && (saved.run.act > 1 || saved.run.visited.length > 0) ? `繼續養成（第 ${saved.run.act} 幕・第 ${(saved.run.act - 1) * 16 + saved.run.visited.length} 層）` : "開始養成";
     $("#titleOffice").textContent = `${rankName()}｜事務所第 ${level()} 級｜名聲 ${data.fame}｜已畢業 ${data.hall.length} 位英雄`;
@@ -286,15 +212,16 @@
       view.setActive(!screens.title.hidden);
       let index = 0;
       const next = () => {
-        const [label, form, stage, pose] = SHOWCASE[index % SHOWCASE.length];
+        const [label, form, stage, skill] = SHOWCASE[index % SHOWCASE.length];
         view.update({ physique: { form, stage, base: { ...data.base } } });
-        view.playOnce(pose, 1.2);
+        view.act("enter");
+        clearTimeout(titleSkill); titleSkill = setTimeout(() => view.act(skill), 1150);
         $("#titleForm").textContent = label;
         index += 1;
       };
       next();
       clearInterval(titleCycle);
-      titleCycle = setInterval(next, 2600);
+      titleCycle = setInterval(() => { if (!screens.title.hidden) next(); }, 5200);
     } catch (error) {
       console.error("title hero", error);
     }
@@ -667,7 +594,7 @@
     if (desktop?.quit) desktop.quit(); else globalThis.close();
   }
 
-  layer.addEventListener("click", event => { if (event.target.closest("button")) { ensureAudio(); startMusic(); } }, true);
+  layer.addEventListener("click", event => { if (event.target.closest("button")) sound.open(); }, true);
   const isFreshHero = () => {
     const saved = globalThis.HeroMakerSave?.load();
     return !saved || (saved.run.act === 1 && saved.run.visited.length === 0 && saved.phase === "map");
@@ -733,12 +660,12 @@
   $("#windowedButton").addEventListener("click", () => void setFullscreen(false));
   $("#volumeRange").addEventListener("input", event => {
     data.volume = Number(event.target.value) / 100;
-    if (master) master.gain.value = data.volume;
+    sound.setVolume(data.volume);
     syncSettings(); persist(); sfx("click");
   });
   $("#musicRange").addEventListener("input", event => {
     data.music = Number(event.target.value) / 100;
-    if (musicGain) musicGain.gain.value = data.music * 0.5;
+    sound.setMusic(data.music);
     syncSettings(); persist();
   });
   $("#settingsWipe").addEventListener("click", () => {
@@ -760,7 +687,7 @@
   document.addEventListener("fullscreenchange", syncSettings);
 
   globalThis.HeroMakerMeta = Object.freeze({
-    sfx, perks, level, graduate, showGraduation, showTitle, encodeHero, decodeHero, runDuel,
+    sfx, music, sound, perks, level, graduate, showGraduation, showTitle, encodeHero, decodeHero, runDuel,
     base: () => ({ ...data.base }),
     difficulty: runNumber => 1 + Math.max(0, runNumber - 1) * 0.08,
   });
